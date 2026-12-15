@@ -1,0 +1,91 @@
+[
+  {
+    "id": "a013010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 01",
+    "disabled": false,
+    "info": "First Node-RED Flow. Click Light 35 or Light 65 to send a simulated numeric light reading. Expand the complete message in the Debug sidebar."
+  },
+  {
+    "id": "a013010000000035",
+    "type": "inject",
+    "z": "a013010000000001",
+    "name": "Light 35",
+    "props": [
+      { "p": "payload" }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "35",
+    "payloadType": "num",
+    "x": 150,
+    "y": 100,
+    "wires": [
+      ["a013010000000002"]
+    ]
+  },
+  {
+    "id": "a013010000000065",
+    "type": "inject",
+    "z": "a013010000000001",
+    "name": "Light 65",
+    "props": [
+      { "p": "payload" }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "65",
+    "payloadType": "num",
+    "x": 150,
+    "y": 160,
+    "wires": [
+      ["a013010000000002"]
+    ]
+  },
+  {
+    "id": "a013010000000002",
+    "type": "change",
+    "z": "a013010000000001",
+    "name": "Label light reading",
+    "rules": [
+      {
+        "t": "set",
+        "p": "topic",
+        "pt": "msg",
+        "to": "sys301/light",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 370,
+    "y": 130,
+    "wires": [
+      ["a013010000000003"]
+    ]
+  },
+  {
+    "id": "a013010000000003",
+    "type": "debug",
+    "z": "a013010000000001",
+    "name": "Inspect complete message",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 640,
+    "y": 130,
+    "wires": []
+  }
+]
