@@ -1,0 +1,94 @@
+[
+  {
+    "id": "a043010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 04",
+    "disabled": false,
+    "info": "Live smartphone sensing with phyphox. Start Acceleration with g and enable Remote Access. Before deploying, open the HTTP Request node and replace the example phone address with the URL shown by phyphox, including its port if shown. Keep the /get?acc_time&accX&accY&accZ suffix. Open the Debug sidebar after deploying."
+  },
+  {
+    "id": "a043010000000002",
+    "type": "inject",
+    "z": "a043010000000001",
+    "name": "Poll every 0.5 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "0.5",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "",
+    "payloadType": "date",
+    "x": 150,
+    "y": 120,
+    "wires": [
+      [
+        "a043010000000003"
+      ]
+    ]
+  },
+  {
+    "id": "a043010000000003",
+    "type": "http request",
+    "z": "a043010000000001",
+    "name": "Get phyphox data (edit URL)",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "http://192.0.2.1:8080/get?acc_time&accX&accY&accZ",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 380,
+    "y": 120,
+    "wires": [
+      [
+        "a043010000000004"
+      ]
+    ]
+  },
+  {
+    "id": "a043010000000004",
+    "type": "function",
+    "z": "a043010000000001",
+    "name": "Read acceleration",
+    "func": "const response = msg.payload;\n\nif (msg.statusCode !== 200) {\n    node.warn(\"phyphox HTTP status: \" + msg.statusCode);\n    return null;\n}\n\nif (!response || !response.status || response.status.measuring !== true) {\n    return null;\n}\n\nconst buffers = response.buffer || {};\nconst t_s = latestValue(buffers.acc_time);\nconst ax_mps2 = latestValue(buffers.accX);\nconst ay_mps2 = latestValue(buffers.accY);\nconst az_mps2 = latestValue(buffers.accZ);\n\nif (![t_s, ax_mps2, ay_mps2, az_mps2].every(Number.isFinite)) {\n    node.warn(\"No complete numeric acceleration snapshot\");\n    return null;\n}\n\nmsg.topic = \"sys301/phyphox/acceleration\";\nmsg.payload = {\n    t_s,\n    ax_mps2,\n    ay_mps2,\n    az_mps2,\n    magnitude_mps2: Math.hypot(ax_mps2, ay_mps2, az_mps2)\n};\nreturn msg;\n\nfunction latestValue(container) {\n    if (!container || !Array.isArray(container.buffer)) {\n        return undefined;\n    }\n    return container.buffer[container.buffer.length - 1];\n}",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 620,
+    "y": 120,
+    "wires": [
+      [
+        "a043010000000005"
+      ]
+    ]
+  },
+  {
+    "id": "a043010000000005",
+    "type": "debug",
+    "z": "a043010000000001",
+    "name": "Acceleration snapshot",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 840,
+    "y": 120,
+    "wires": []
+  }
+]
