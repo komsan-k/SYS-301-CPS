@@ -4,7 +4,7 @@
 
 Students design, build, and verify systems that connect software to physical processes through sensing, communication, computation, and control. The course uses a smartphone running **phyphox** as a motion sensor, **Node-RED** as the environment for cyber processing, and an **ESP32 with an LED and an LDR** as the physical system. The 12 labs progress from basic flows and MQTT messaging to feedback control, digital twins, short-horizon prediction, and simple TinyML.
 
-**Lab duration** — Allow approximately 90–120 minutes per session.
+
 
 ## Learning outcomes
 
