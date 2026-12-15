@@ -1,0 +1,344 @@
+[
+  {
+    "id": "a053010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 05",
+    "disabled": false,
+    "info": "MQTT Control of a Physical LED. Set the Mosquitto broker address and credentials, and match both MQTT topics to the ESP32 sketch. Deploy and test Manual ON/OFF, then Simulated motion. For live motion, start Acceleration with g and Remote Access in phyphox. Edit the HTTP Request URL and test with one click on Poll phyphox. When ready, set that Inject node to repeat every 0.5 seconds and deploy. The three-second quiet timer runs from the last detected motion event."
+  },
+  {
+    "id": "a053010000000003",
+    "type": "inject",
+    "z": "a053010000000001",
+    "name": "Manual ON",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "ON",
+    "payloadType": "str",
+    "x": 155,
+    "y": 70,
+    "wires": [
+      [
+        "a053010000000005",
+        "a053010000000006"
+      ]
+    ]
+  },
+  {
+    "id": "a053010000000004",
+    "type": "inject",
+    "z": "a053010000000001",
+    "name": "Manual OFF",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "OFF",
+    "payloadType": "str",
+    "x": 155,
+    "y": 120,
+    "wires": [
+      [
+        "a053010000000005",
+        "a053010000000006"
+      ]
+    ]
+  },
+  {
+    "id": "a053010000000005",
+    "type": "mqtt out",
+    "z": "a053010000000001",
+    "name": "Publish LED command",
+    "topic": "sys301/team01/led/cmd",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "a053010000000002",
+    "x": 1010,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "a053010000000006",
+    "type": "debug",
+    "z": "a053010000000001",
+    "name": "Commands sent",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1000,
+    "y": 165,
+    "wires": []
+  },
+  {
+    "id": "a053010000000007",
+    "type": "mqtt in",
+    "z": "a053010000000001",
+    "name": "Subscribe to LED state",
+    "topic": "sys301/team01/led/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "a053010000000002",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 180,
+    "y": 560,
+    "wires": [
+      [
+        "a053010000000008"
+      ]
+    ]
+  },
+  {
+    "id": "a053010000000008",
+    "type": "debug",
+    "z": "a053010000000001",
+    "name": "ESP32 reported state",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 460,
+    "y": 560,
+    "wires": []
+  },
+  {
+    "id": "a053010000000009",
+    "type": "inject",
+    "z": "a053010000000001",
+    "name": "Simulated motion",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "{\"magnitude_mps2\":12.0}",
+    "payloadType": "json",
+    "x": 400,
+    "y": 250,
+    "wires": [
+      [
+        "a053010000000010"
+      ]
+    ]
+  },
+  {
+    "id": "a053010000000010",
+    "type": "function",
+    "z": "a053010000000001",
+    "name": "Detect motion",
+    "func": "const magnitude = msg.payload?.magnitude_mps2;\nconst threshold = 1.5; // m/s² away from stationary magnitude\n\nif (!Number.isFinite(magnitude) || Math.abs(magnitude - 9.81) <= threshold) {\n    return null;\n}\n\nreturn msg;",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 630,
+    "y": 310,
+    "wires": [
+      [
+        "a053010000000011",
+        "a053010000000012"
+      ]
+    ]
+  },
+  {
+    "id": "a053010000000011",
+    "type": "change",
+    "z": "a053010000000001",
+    "name": "Motion ON",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "ON",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 815,
+    "y": 265,
+    "wires": [
+      [
+        "a053010000000005",
+        "a053010000000006"
+      ]
+    ]
+  },
+  {
+    "id": "a053010000000012",
+    "type": "trigger",
+    "z": "a053010000000001",
+    "name": "Quiet timeout: OFF",
+    "op1": "",
+    "op2": "OFF",
+    "op1type": "nul",
+    "op2type": "str",
+    "duration": "3",
+    "extend": true,
+    "overrideDelay": false,
+    "units": "s",
+    "reset": "",
+    "bytopic": "all",
+    "topic": "topic",
+    "outputs": 1,
+    "x": 835,
+    "y": 350,
+    "wires": [
+      [
+        "a053010000000005",
+        "a053010000000006"
+      ]
+    ]
+  },
+  {
+    "id": "a053010000000013",
+    "type": "inject",
+    "z": "a053010000000001",
+    "name": "Poll phyphox",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "",
+    "payloadType": "date",
+    "x": 145,
+    "y": 425,
+    "wires": [
+      [
+        "a053010000000014"
+      ]
+    ]
+  },
+  {
+    "id": "a053010000000014",
+    "type": "http request",
+    "z": "a053010000000001",
+    "name": "Get phyphox data (edit URL)",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "http://192.0.2.1:8080/get?acc_time&accX&accY&accZ",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 380,
+    "y": 425,
+    "wires": [
+      [
+        "a053010000000015"
+      ]
+    ]
+  },
+  {
+    "id": "a053010000000015",
+    "type": "function",
+    "z": "a053010000000001",
+    "name": "Read acceleration",
+    "func": "const response = msg.payload;\n\nif (msg.statusCode !== 200) {\n    node.warn(\"phyphox HTTP status: \" + msg.statusCode);\n    return null;\n}\n\nif (!response || !response.status || response.status.measuring !== true) {\n    return null;\n}\n\nconst buffers = response.buffer || {};\nconst t_s = latestValue(buffers.acc_time);\nconst ax_mps2 = latestValue(buffers.accX);\nconst ay_mps2 = latestValue(buffers.accY);\nconst az_mps2 = latestValue(buffers.accZ);\n\nif (![t_s, ax_mps2, ay_mps2, az_mps2].every(Number.isFinite)) {\n    node.warn(\"No complete numeric acceleration snapshot\");\n    return null;\n}\n\nmsg.topic = \"sys301/phyphox/acceleration\";\nmsg.payload = {\n    t_s,\n    ax_mps2,\n    ay_mps2,\n    az_mps2,\n    magnitude_mps2: Math.hypot(ax_mps2, ay_mps2, az_mps2)\n};\nreturn msg;\n\nfunction latestValue(container) {\n    if (!container || !Array.isArray(container.buffer)) {\n        return undefined;\n    }\n    return container.buffer[container.buffer.length - 1];\n}",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 620,
+    "y": 425,
+    "wires": [
+      [
+        "a053010000000010",
+        "a053010000000016"
+      ]
+    ]
+  },
+  {
+    "id": "a053010000000016",
+    "type": "debug",
+    "z": "a053010000000001",
+    "name": "Acceleration snapshot",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 840,
+    "y": 455,
+    "wires": []
+  },
+  {
+    "id": "a053010000000002",
+    "type": "mqtt-broker",
+    "name": "Lab Mosquitto (edit settings)",
+    "broker": "192.0.2.2",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": ""
+  }
+]
