@@ -1,0 +1,265 @@
+[
+  {
+    "id": "a073010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 07",
+    "disabled": false,
+    "info": "Physical Feedback and Hysteresis.\n\nInstall @flowfuse/node-red-dashboard before importing.\n\nUpload the Lab 7 ESP32 sketch. Calibrate the thresholds and set CALIBRATION_MODE to false for the automatic control tests.\n\nConfigure the Mosquitto broker and team telemetry topic in Receive ESP32 light telemetry.\n\nOpen /sys301-lab07/monitor for the ADC trace, both thresholds, and the applied LED state.\n\nThe ESP32 runs the controller locally. This flow only subscribes to telemetry."
+  },
+  {
+    "id": "a073010000000007",
+    "type": "mqtt in",
+    "z": "a073010000000001",
+    "name": "Receive ESP32 light telemetry",
+    "topic": "sys301/team01/light/telemetry",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "a073010000000002",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 195,
+    "y": 145,
+    "wires": [
+      [
+        "a073010000000009",
+        "a073010000000008"
+      ]
+    ]
+  },
+  {
+    "id": "a073010000000009",
+    "type": "function",
+    "z": "a073010000000001",
+    "name": "Split light and LED telemetry",
+    "func": "const data = msg.payload;\nif (!data || ![data.adc, data.low, data.high].every(Number.isFinite) ||\n    (data.led !== \"ON\" && data.led !== \"OFF\")) {\n    return null;\n}\n\nconst traces = [\n    { topic: \"Light (ADC)\", payload: data.adc },\n    { topic: \"Lower threshold\", payload: data.low },\n    { topic: \"Upper threshold\", payload: data.high }\n];\nreturn [traces, { payload: data.led }];",
+    "outputs": 2,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 465,
+    "y": 145,
+    "wires": [
+      [
+        "a073010000000024"
+      ],
+      [
+        "a073010000000025"
+      ]
+    ]
+  },
+  {
+    "id": "a073010000000008",
+    "type": "debug",
+    "z": "a073010000000001",
+    "name": "ESP32 telemetry with uptime",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 470,
+    "y": 230,
+    "wires": []
+  },
+  {
+    "id": "a073010000000024",
+    "type": "ui-chart",
+    "z": "a073010000000001",
+    "group": "a073010000000022",
+    "name": "Light and hysteresis thresholds",
+    "label": "Light and hysteresis thresholds (ADC counts)",
+    "order": 1,
+    "width": "12",
+    "height": "5",
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "Receipt time",
+    "xAxisProperty": "",
+    "xAxisPropertyType": "timestamp",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "{HH}:{mm}:{ss}",
+    "xmin": "",
+    "xmax": "",
+    "yAxisLabel": "ADC counts",
+    "yAxisProperty": "payload",
+    "yAxisPropertyType": "msg",
+    "ymin": "0",
+    "ymax": "4095",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": "2",
+    "showLegend": true,
+    "removeOlder": "2",
+    "removeOlderUnit": "60",
+    "removeOlderPoints": "",
+    "colors": [
+      "#1565c0",
+      "#e6931a",
+      "#c63e3e"
+    ],
+    "textColor": [
+      "#253042"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#d1d9e6"
+    ],
+    "gridColorDefault": true,
+    "className": "",
+    "interpolation": "linear",
+    "x": 750,
+    "y": 120,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a073010000000025",
+    "type": "ui-text",
+    "z": "a073010000000001",
+    "group": "a073010000000022",
+    "name": "Applied LED state",
+    "label": "Applied LED state",
+    "order": 2,
+    "width": "12",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 720,
+    "y": 175,
+    "wires": []
+  },
+  {
+    "id": "a073010000000002",
+    "type": "mqtt-broker",
+    "name": "Lab 7 Mosquitto (edit settings)",
+    "broker": "192.0.2.2",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": ""
+  },
+  {
+    "id": "a073010000000020",
+    "type": "ui-base",
+    "name": "SYS-301 Lab 07 Dashboard",
+    "path": "/sys301-lab07",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-control",
+      "ui-notification"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "titleBarStyle": "default",
+    "showReconnectNotification": false,
+    "notificationDisplayTime": "1",
+    "showDisconnectNotification": true,
+    "allowInstall": true
+  },
+  {
+    "id": "a073010000000021",
+    "type": "ui-page",
+    "name": "Lab 07 Monitor",
+    "ui": "a073010000000020",
+    "path": "/monitor",
+    "icon": "timeline",
+    "layout": "grid",
+    "theme": "a073010000000023",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 1,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "a073010000000022",
+    "type": "ui-group",
+    "name": "Physical light feedback",
+    "page": "a073010000000021",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "a073010000000023",
+    "type": "ui-theme",
+    "name": "SYS-301 Theme",
+    "colors": {
+      "surface": "#ffffff",
+      "primary": "#1565c0",
+      "bgPage": "#f3f6fb",
+      "groupBg": "#ffffff",
+      "groupOutline": "#d1d9e6"
+    },
+    "sizes": {
+      "density": "default",
+      "pagePadding": "12px",
+      "groupGap": "12px",
+      "groupBorderRadius": "4px",
+      "widgetGap": "12px"
+    }
+  }
+]
