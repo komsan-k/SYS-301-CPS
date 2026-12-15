@@ -1,0 +1,726 @@
+[
+  {
+    "id": "a093010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 09",
+    "disabled": false,
+    "info": "Digital Twin II — Modeling and Virtual Testing.\n\nInstall @flowfuse/node-red-dashboard before import. Use the Lab 8 ESP32 firmware.\n\nConfigure the Mosquitto broker and all three team topics. Keep only one active command flow per LED.\n\nReplace the example OFF, ON, and limit values in Load light model with your calibration results. Deploy and click Load light model.\n\nOpen /sys301-lab09/model and click Rehearse sequence. This branch plots only and sends no MQTT commands.\n\nUse Request OFF/ON/OFF for a separate live trial. Keep GPIO ON for the blocked-light test and inspect the comparison trace."
+  },
+  {
+    "id": "a093010000000003",
+    "type": "inject",
+    "z": "a093010000000001",
+    "name": "Request ON",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "ON",
+    "payloadType": "str",
+    "x": 145,
+    "y": 75,
+    "wires": [
+      [
+        "a093010000000005",
+        "a093010000000006"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000004",
+    "type": "inject",
+    "z": "a093010000000001",
+    "name": "Request OFF",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "OFF",
+    "payloadType": "str",
+    "x": 145,
+    "y": 130,
+    "wires": [
+      [
+        "a093010000000005",
+        "a093010000000006"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000005",
+    "type": "mqtt out",
+    "z": "a093010000000001",
+    "name": "Publish LED command",
+    "topic": "sys301/team01/led/cmd",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "a093010000000002",
+    "x": 440,
+    "y": 75,
+    "wires": []
+  },
+  {
+    "id": "a093010000000006",
+    "type": "change",
+    "z": "a093010000000001",
+    "name": "Tag request",
+    "rules": [
+      {
+        "t": "set",
+        "p": "event",
+        "pt": "msg",
+        "to": "request",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 433,
+    "y": 155,
+    "wires": [
+      [
+        "a093010000000012"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000007",
+    "type": "mqtt in",
+    "z": "a093010000000001",
+    "name": "Receive GPIO state",
+    "topic": "sys301/team01/led/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "a093010000000002",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 165,
+    "y": 240,
+    "wires": [
+      [
+        "a093010000000008"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000008",
+    "type": "change",
+    "z": "a093010000000001",
+    "name": "Tag GPIO report",
+    "rules": [
+      {
+        "t": "set",
+        "p": "event",
+        "pt": "msg",
+        "to": "state",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 433,
+    "y": 240,
+    "wires": [
+      [
+        "a093010000000012"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000009",
+    "type": "mqtt in",
+    "z": "a093010000000001",
+    "name": "Receive LDR telemetry",
+    "topic": "sys301/team01/light/telemetry",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "a093010000000002",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 305,
+    "wires": [
+      [
+        "a093010000000010"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000010",
+    "type": "change",
+    "z": "a093010000000001",
+    "name": "Tag light sample",
+    "rules": [
+      {
+        "t": "set",
+        "p": "event",
+        "pt": "msg",
+        "to": "light",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 433,
+    "y": 305,
+    "wires": [
+      [
+        "a093010000000012"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000011",
+    "type": "inject",
+    "z": "a093010000000001",
+    "name": "Check freshness every 0.5 s",
+    "props": [
+      {
+        "p": "event",
+        "v": "tick",
+        "vt": "str"
+      }
+    ],
+    "repeat": "0.5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.2,
+    "x": 440,
+    "y": 380,
+    "wires": [
+      [
+        "a093010000000012"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000012",
+    "type": "function",
+    "z": "a093010000000001",
+    "name": "Update lighting twin",
+    "func": "const STALE_MS = 3000;\nconst now = Date.now();\nconst twin = context.get(\"lightingTwin\") || {\n    requested: null,\n    reported: null,\n    light: null\n};\n\nswitch (msg.event) {\n    case \"request\":\n        if (msg.payload !== \"ON\" && msg.payload !== \"OFF\") return null;\n        twin.requested = { value: msg.payload, atMs: now };\n        break;\n    case \"state\":\n        if (msg.retain === true ||\n            (msg.payload !== \"ON\" && msg.payload !== \"OFF\")) return null;\n        twin.reported = { value: msg.payload, atMs: now };\n        break;\n    case \"light\": {\n        const reading = msg.payload;\n        if (msg.retain === true || !reading ||\n            !Number.isInteger(reading.adc) ||\n            reading.adc < 0 || reading.adc > 4095) return null;\n        twin.light = {\n            value: reading.adc,\n            atMs: now,\n            deviceUptimeMs: reading.uptime_ms\n        };\n        break;\n    }\n    case \"tick\":\n        break;\n    default:\n        return null;\n}\n\nif (msg.event !== \"tick\") context.set(\"lightingTwin\", twin);\n\nfunction view(entry, isTelemetry) {\n    if (entry === null) {\n        return { value: null, atUtc: null, ageMs: null, status: \"unknown\" };\n    }\n\n    const ageMs = Math.max(0, now - entry.atMs);\n    return {\n        value: entry.value,\n        atUtc: new Date(entry.atMs).toISOString(),\n        ageMs,\n        status: !isTelemetry ? \"last request\" :\n            (ageMs >= STALE_MS ? \"stale\" : \"fresh\")\n    };\n}\n\nfunction display(entry, unit = \"\") {\n    return entry.value === null\n        ? \"Unknown — no entry yet\"\n        : entry.value + unit + \" | \" + entry.status + \" | \" + entry.atUtc;\n}\n\nconst requested = view(twin.requested, false);\nconst reported = view(twin.reported, true);\nconst light = view(twin.light, true);\n\nreturn [\n    { payload: display(requested) },\n    { payload: display(reported) },\n    { payload: display(light, \" ADC counts\") },\n    {\n        payload: {\n            event: msg.event,\n            evaluatedUtc: new Date(now).toISOString(),\n            requested,\n            reported,\n            light,\n            lightUptimeMs: twin.light === null ? null : twin.light.deviceUptimeMs\n        }\n    }\n];",
+    "outputs": 4,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 710,
+    "y": 255,
+    "wires": [
+      [
+        "a093010000000013"
+      ],
+      [
+        "a093010000000014"
+      ],
+      [
+        "a093010000000015"
+      ],
+      [
+        "a093010000000016",
+        "a093010000000029"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000013",
+    "type": "ui-text",
+    "z": "a093010000000001",
+    "group": "a093010000000022",
+    "name": "Requested LED state",
+    "label": "Requested LED state",
+    "order": 1,
+    "width": "12",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 1010,
+    "y": 170,
+    "wires": []
+  },
+  {
+    "id": "a093010000000014",
+    "type": "ui-text",
+    "z": "a093010000000001",
+    "group": "a093010000000022",
+    "name": "Applied GPIO state",
+    "label": "Applied GPIO state",
+    "order": 2,
+    "width": "12",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 1010,
+    "y": 225,
+    "wires": []
+  },
+  {
+    "id": "a093010000000015",
+    "type": "ui-text",
+    "z": "a093010000000001",
+    "group": "a093010000000022",
+    "name": "Measured light",
+    "label": "Measured light",
+    "order": 3,
+    "width": "12",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 1010,
+    "y": 285,
+    "wires": []
+  },
+  {
+    "id": "a093010000000016",
+    "type": "debug",
+    "z": "a093010000000001",
+    "name": "Twin state and timestamps",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1025,
+    "y": 345,
+    "wires": []
+  },
+  {
+    "id": "a093010000000002",
+    "type": "mqtt-broker",
+    "name": "Lab 8 Mosquitto (edit settings)",
+    "broker": "192.0.2.2",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": ""
+  },
+  {
+    "id": "a093010000000020",
+    "type": "ui-base",
+    "name": "SYS-301 Lab 09 Dashboard",
+    "path": "/sys301-lab09",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-control",
+      "ui-notification"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "titleBarStyle": "default",
+    "showReconnectNotification": false,
+    "notificationDisplayTime": "1",
+    "showDisconnectNotification": true,
+    "allowInstall": true
+  },
+  {
+    "id": "a093010000000021",
+    "type": "ui-page",
+    "name": "Lab 09 Modeling",
+    "ui": "a093010000000020",
+    "path": "/model",
+    "icon": "timeline",
+    "layout": "grid",
+    "theme": "a093010000000023",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 1,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "a093010000000022",
+    "type": "ui-group",
+    "name": "Lighting module model",
+    "page": "a093010000000021",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "a093010000000023",
+    "type": "ui-theme",
+    "name": "Lab 09 Theme",
+    "colors": {
+      "surface": "#ffffff",
+      "primary": "#1565c0",
+      "bgPage": "#f3f6fb",
+      "groupBg": "#ffffff",
+      "groupOutline": "#d1d9e6"
+    },
+    "sizes": {
+      "density": "default",
+      "pagePadding": "12px",
+      "groupGap": "12px",
+      "groupBorderRadius": "4px",
+      "widgetGap": "12px"
+    }
+  },
+  {
+    "id": "a093010000000024",
+    "type": "inject",
+    "z": "a093010000000001",
+    "name": "Load light model (edit calibration)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "{\"off\":980,\"on\":1450,\"limit\":36,\"settleMs\":2000,\"minConsecutive\":3}",
+    "payloadType": "json",
+    "x": 235,
+    "y": 490,
+    "wires": [
+      [
+        "a093010000000025"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000025",
+    "type": "change",
+    "z": "a093010000000001",
+    "name": "Store shared light model",
+    "rules": [
+      {
+        "t": "set",
+        "p": "lightModel",
+        "pt": "flow",
+        "to": "payload",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 535,
+    "y": 490,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a093010000000026",
+    "type": "inject",
+    "z": "a093010000000001",
+    "name": "Rehearse OFF → ON → OFF",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "{\"states\":[\"OFF\",\"ON\",\"OFF\"],\"dwell_s\":8}",
+    "payloadType": "json",
+    "x": 230,
+    "y": 560,
+    "wires": [
+      [
+        "a093010000000027"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000027",
+    "type": "function",
+    "z": "a093010000000001",
+    "name": "Virtual light response",
+    "func": "const model = flow.get(\"lightModel\");\nconst plan = msg.payload;\n\nif (!model || ![model.off, model.on].every(Number.isFinite)) {\n    node.warn(\"Load the calibrated light model first\");\n    return null;\n}\n\nif (!plan || !Array.isArray(plan.states) || plan.states.length === 0 ||\n    plan.states.length > 30 ||\n    plan.states.some(state => state !== \"ON\" && state !== \"OFF\") ||\n    !Number.isInteger(plan.dwell_s) || plan.dwell_s < 1 || plan.dwell_s > 60) {\n    node.warn(\"Enter an ON/OFF sequence and a dwell of 1–60 seconds\");\n    return null;\n}\n\nconst points = [{ payload: [] }];\nfor (const [index, state] of plan.states.entries()) {\n    const predicted = state === \"ON\" ? model.on : model.off;\n    for (let sec = 0; sec < plan.dwell_s; sec += 1) {\n        points.push({\n            topic: \"Virtual prediction\",\n            t_s: index * plan.dwell_s + sec,\n            payload: predicted\n        });\n    }\n}\nreturn [points];",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 520,
+    "y": 560,
+    "wires": [
+      [
+        "a093010000000028"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000028",
+    "type": "ui-chart",
+    "z": "a093010000000001",
+    "group": "a093010000000022",
+    "name": "Virtual light response",
+    "label": "Virtual light response (ADC counts)",
+    "order": 4,
+    "width": "12",
+    "height": "5",
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "Elapsed test time (s)",
+    "xAxisProperty": "t_s",
+    "xAxisPropertyType": "msg",
+    "xAxisType": "linear",
+    "xAxisFormat": "",
+    "xAxisFormatType": "{HH}:{mm}:{ss}",
+    "xmin": "0",
+    "xmax": "",
+    "yAxisLabel": "ADC counts",
+    "yAxisProperty": "payload",
+    "yAxisPropertyType": "msg",
+    "ymin": "",
+    "ymax": "",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": "2",
+    "showLegend": false,
+    "removeOlder": "0",
+    "removeOlderUnit": "60",
+    "removeOlderPoints": "2000",
+    "colors": [
+      "#1565c0",
+      "#e6931a",
+      "#c63e3e"
+    ],
+    "textColor": [
+      "#253042"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#d1d9e6"
+    ],
+    "gridColorDefault": true,
+    "className": "",
+    "interpolation": "step",
+    "x": 840,
+    "y": 560,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a093010000000029",
+    "type": "function",
+    "z": "a093010000000001",
+    "name": "Compare expected and measured light",
+    "func": "const model = flow.get(\"lightModel\");\nconst twin = msg.payload;\nif (!model || ![model.off, model.on, model.limit, model.settleMs].every(Number.isFinite) ||\n    model.limit < 0 || model.settleMs < 0 ||\n    !Number.isInteger(model.minConsecutive) || model.minConsecutive < 1) {\n    return [null, { payload: \"Load valid model settings\" }, null];\n}\nif (!twin) return null;\n\nconst modelKey = JSON.stringify(model);\nlet state = context.get(\"comparison\");\nif (!state || state.modelKey !== modelKey) {\n    state = { modelKey, gpio: null, sinceMs: null, count: 0 };\n}\n\nconst reported = twin.reported;\nif (!reported || reported.status !== \"fresh\" ||\n    (reported.value !== \"ON\" && reported.value !== \"OFF\")) {\n    state.gpio = null;\n    state.sinceMs = null;\n    state.count = 0;\n    return showStatus(\"Waiting for fresh GPIO state\");\n}\n\nconst changed = state.gpio !== reported.value;\nif (changed) {\n    state.gpio = reported.value;\n    state.sinceMs = Date.parse(reported.atUtc);\n    state.count = 0;\n}\n\nconst light = twin.light;\nif (!light || light.status !== \"fresh\") {\n    state.count = 0;\n    return showStatus(\"Waiting for fresh light telemetry\");\n}\n\nif (twin.event !== \"light\") {\n    return changed ? showStatus(\"Waiting for light to settle\") : null;\n}\n\nconst sampleMs = Date.parse(light.atUtc);\nif (!Number.isFinite(sampleMs) || !Number.isFinite(state.sinceMs) ||\n    !Number.isFinite(light.value)) return null;\nif (sampleMs - state.sinceMs < model.settleMs) {\n    state.count = 0;\n    return showStatus(\"Waiting for light to settle\");\n}\n\nconst predicted = state.gpio === \"ON\" ? model.on : model.off;\nconst measured = light.value;\nconst residual = measured - predicted;\nstate.count = Math.abs(residual) > model.limit ? state.count + 1 : 0;\nconst mismatch = state.count >= model.minConsecutive;\ncontext.set(\"comparison\", state);\n\nreturn [\n    [\n        { topic: \"Predicted\", payload: predicted, sample_ms: sampleMs },\n        { topic: \"Measured\", payload: measured, sample_ms: sampleMs }\n    ],\n    { payload: (mismatch ? \"Mismatch\" : \"Monitoring\") +\n        \" | residual: \" + residual.toFixed(1) +\n        \" ADC | consecutive above limit: \" + state.count },\n    {\n        payload: {\n            sampleUtc: light.atUtc,\n            gpio: state.gpio,\n            predicted,\n            measured,\n            residual,\n            absoluteError: Math.abs(residual),\n            consecutive: state.count,\n            mismatch\n        }\n    }\n];\n\nfunction showStatus(text) {\n    context.set(\"comparison\", state);\n    return [null, { payload: text }, null];\n}",
+    "outputs": 3,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1020,
+    "y": 430,
+    "wires": [
+      [
+        "a093010000000030"
+      ],
+      [
+        "a093010000000031"
+      ],
+      [
+        "a093010000000032"
+      ]
+    ]
+  },
+  {
+    "id": "a093010000000030",
+    "type": "ui-chart",
+    "z": "a093010000000001",
+    "group": "a093010000000022",
+    "name": "Live predicted and measured light",
+    "label": "Live predicted and measured light (ADC counts)",
+    "order": 5,
+    "width": "12",
+    "height": "5",
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "LDR receipt time",
+    "xAxisProperty": "sample_ms",
+    "xAxisPropertyType": "msg",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "{HH}:{mm}:{ss}",
+    "xmin": "",
+    "xmax": "",
+    "yAxisLabel": "ADC counts",
+    "yAxisProperty": "payload",
+    "yAxisPropertyType": "msg",
+    "ymin": "",
+    "ymax": "",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": "2",
+    "showLegend": true,
+    "removeOlder": "5",
+    "removeOlderUnit": "60",
+    "removeOlderPoints": "800",
+    "colors": [
+      "#1565c0",
+      "#e6931a",
+      "#c63e3e"
+    ],
+    "textColor": [
+      "#253042"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#d1d9e6"
+    ],
+    "gridColorDefault": true,
+    "className": "",
+    "interpolation": "linear",
+    "x": 1370,
+    "y": 375,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a093010000000031",
+    "type": "ui-text",
+    "z": "a093010000000001",
+    "group": "a093010000000022",
+    "name": "Comparison status",
+    "label": "Comparison status",
+    "order": 6,
+    "width": "12",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 1340,
+    "y": 430,
+    "wires": []
+  },
+  {
+    "id": "a093010000000032",
+    "type": "debug",
+    "z": "a093010000000001",
+    "name": "Residual and mismatch trace",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1360,
+    "y": 485,
+    "wires": []
+  }
+]
