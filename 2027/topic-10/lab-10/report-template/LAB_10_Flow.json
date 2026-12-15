@@ -1,0 +1,265 @@
+[
+  {
+    "id": "a103010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 10",
+    "disabled": false,
+    "info": "CPS Prediction — One-second Light Forecast.\n\nInstall @flowfuse/node-red-dashboard before importing. Use the Lab 8 ESP32 firmware and keep the LED in a fixed state during recording.\n\nSet the Mosquitto broker address and credentials and match the Receive light telemetry topic to the ESP32 firmware.\n\nOpen /sys301-lab10/forecast. Click Reset recording before the separate evaluation run.\n\nThe Function fits a slope from four readings and compares the one-second forecast with persistence. Both methods are scored using the next valid observation within ±250 ms of the target."
+  },
+  {
+    "id": "a103010000000003",
+    "type": "mqtt in",
+    "z": "a103010000000001",
+    "name": "Receive light telemetry",
+    "topic": "sys301/team01/light/telemetry",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "a103010000000002",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 190,
+    "y": 100,
+    "wires": [
+      [
+        "a103010000000005"
+      ]
+    ]
+  },
+  {
+    "id": "a103010000000004",
+    "type": "inject",
+    "z": "a103010000000001",
+    "name": "Reset recording",
+    "props": [
+      {
+        "p": "reset",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 190,
+    "y": 170,
+    "wires": [
+      [
+        "a103010000000005"
+      ]
+    ]
+  },
+  {
+    "id": "a103010000000005",
+    "type": "function",
+    "z": "a103010000000001",
+    "name": "Forecast and score light",
+    "func": "const HORIZON_MS = 1000;\nconst TOLERANCE_MS = 250;\nconst WINDOW_SIZE = 4;\n\nfunction emptyRun() {\n    return {\n        originMs: null, samples: [], pending: null,\n        scored: 0, discarded: 0, trendSum: 0, persistenceSum: 0\n    };\n}\n\nif (msg.reset === true) {\n    context.set(\"lightForecastRun\", emptyRun());\n    return [{ payload: [] }, { payload: { event: \"reset\" } }];\n}\n\nconst data = msg.payload;\nif (msg.retain === true || !data ||\n    !Number.isInteger(data.adc) || data.adc < 0 || data.adc > 4095 ||\n    !Number.isInteger(data.uptime_ms) || data.uptime_ms < 0) return null;\n\nconst current = { t: data.uptime_ms, y: data.adc };\nlet run = context.get(\"lightForecastRun\") || emptyRun();\nconst last = run.samples[run.samples.length - 1];\nif (last && current.t === last.t) return null;\n\nlet scores = null;\nlet chart = null;\nlet notice = null;\n\nif (last && current.t < last.t) {\n    run = emptyRun();\n    chart = { payload: [] };\n    notice = \"device clock restarted or packet arrived out of order\";\n} else if (last && Math.abs(current.t - last.t - HORIZON_MS) > TOLERANCE_MS) {\n    if (run.pending) run.discarded += 1;\n    run.samples = [];\n    run.pending = null;\n    notice = \"gap outside tolerance; rebuilding trend window\";\n}\n\nif (run.originMs === null) run.originMs = current.t;\n\nif (run.pending) {\n    const issued = run.pending;\n    const trendError = Math.abs(current.y - issued.trend);\n    const persistenceError = Math.abs(current.y - issued.persistence);\n    const elapsed = (current.t - run.originMs) / 1000;\n\n    run.scored += 1;\n    run.trendSum += trendError;\n    run.persistenceSum += persistenceError;\n    chart = [\n        { topic: \"Measured\", elapsed_s: elapsed, payload: current.y },\n        { topic: \"Trend forecast\", elapsed_s: elapsed, payload: issued.trend },\n        { topic: \"Persistence forecast\", elapsed_s: elapsed, payload: issued.persistence }\n    ];\n    scores = {\n        event: \"scored\",\n        issueUptimeMs: issued.issueMs,\n        targetUptimeMs: issued.issueMs + HORIZON_MS,\n        observedUptimeMs: current.t,\n        alignmentErrorMs: current.t - (issued.issueMs + HORIZON_MS),\n        elapsed_s: elapsed,\n        actual: current.y,\n        trend: issued.trend,\n        persistence: issued.persistence,\n        trendAbsoluteError: trendError,\n        persistenceAbsoluteError: persistenceError,\n        scoredCount: run.scored,\n        discardedForecasts: run.discarded,\n        trendMAE: run.trendSum / run.scored,\n        persistenceMAE: run.persistenceSum / run.scored\n    };\n}\n\nrun.samples.push(current);\nif (run.samples.length > WINDOW_SIZE) run.samples.shift();\n\nif (run.samples.length === WINDOW_SIZE) {\n    const points = run.samples.map(sample => ({\n        x: (sample.t - current.t) / 1000,\n        y: sample.y\n    }));\n    const meanX = points.reduce((sum, p) => sum + p.x, 0) / points.length;\n    const meanY = points.reduce((sum, p) => sum + p.y, 0) / points.length;\n    let covariance = 0;\n    let variance = 0;\n    for (const p of points) {\n        covariance += (p.x - meanX) * (p.y - meanY);\n        variance += (p.x - meanX) ** 2;\n    }\n    const slope = covariance / variance;\n    const estimate = current.y + slope * HORIZON_MS / 1000;\n    run.pending = {\n        issueMs: current.t,\n        trend: Math.max(0, Math.min(4095, estimate)),\n        persistence: current.y\n    };\n} else {\n    run.pending = null;\n}\n\ncontext.set(\"lightForecastRun\", run);\n\nconst diagnostic = scores || {\n    event: notice ? \"new segment\" : \"warm-up\",\n    reason: notice || \"waiting for the first forecast match\",\n    samplesInWindow: run.samples.length,\n    pendingTargetUptimeMs: run.pending ? run.pending.issueMs + HORIZON_MS : null,\n    discardedForecasts: run.discarded\n};\nreturn [chart, { payload: diagnostic }];",
+    "outputs": 2,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 455,
+    "y": 135,
+    "wires": [
+      [
+        "a103010000000006"
+      ],
+      [
+        "a103010000000007"
+      ]
+    ]
+  },
+  {
+    "id": "a103010000000006",
+    "type": "ui-chart",
+    "z": "a103010000000001",
+    "group": "a103010000000022",
+    "name": "Aligned light forecasts",
+    "label": "Measured light and one-second forecasts",
+    "order": 1,
+    "width": "12",
+    "height": "6",
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "Elapsed recording time (s)",
+    "xAxisProperty": "elapsed_s",
+    "xAxisPropertyType": "msg",
+    "xAxisType": "linear",
+    "xAxisFormat": "",
+    "xAxisFormatType": "{HH}:{mm}:{ss}",
+    "xmin": "0",
+    "xmax": "",
+    "yAxisLabel": "Light (ADC counts)",
+    "yAxisProperty": "payload",
+    "yAxisPropertyType": "msg",
+    "ymin": "",
+    "ymax": "",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": "2",
+    "showLegend": true,
+    "removeOlder": "0",
+    "removeOlderUnit": "60",
+    "removeOlderPoints": "900",
+    "colors": [
+      "#1565c0",
+      "#db6c23",
+      "#4a8e59"
+    ],
+    "textColor": [
+      "#253042"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#d1d9e6"
+    ],
+    "gridColorDefault": true,
+    "className": "",
+    "interpolation": "linear",
+    "x": 740,
+    "y": 95,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a103010000000007",
+    "type": "debug",
+    "z": "a103010000000001",
+    "name": "Timing, errors, and running MAE",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 765,
+    "y": 175,
+    "wires": []
+  },
+  {
+    "id": "a103010000000002",
+    "type": "mqtt-broker",
+    "name": "Lab 10 Mosquitto (edit settings)",
+    "broker": "192.0.2.2",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": ""
+  },
+  {
+    "id": "a103010000000020",
+    "type": "ui-base",
+    "name": "SYS-301 Lab 10 Dashboard",
+    "path": "/sys301-lab10",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-control",
+      "ui-notification"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "titleBarStyle": "default",
+    "showReconnectNotification": false,
+    "notificationDisplayTime": "1",
+    "showDisconnectNotification": true,
+    "allowInstall": true
+  },
+  {
+    "id": "a103010000000021",
+    "type": "ui-page",
+    "name": "Lab 10 Forecast",
+    "ui": "a103010000000020",
+    "path": "/forecast",
+    "icon": "timeline",
+    "layout": "grid",
+    "theme": "a103010000000023",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 1,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "a103010000000022",
+    "type": "ui-group",
+    "name": "Light forecast comparison",
+    "page": "a103010000000021",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "a103010000000023",
+    "type": "ui-theme",
+    "name": "Lab 10 Theme",
+    "colors": {
+      "surface": "#ffffff",
+      "primary": "#1565c0",
+      "bgPage": "#f3f6fb",
+      "groupBg": "#ffffff",
+      "groupOutline": "#d1d9e6"
+    },
+    "sizes": {
+      "density": "default",
+      "pagePadding": "12px",
+      "groupGap": "12px",
+      "groupBorderRadius": "4px",
+      "widgetGap": "12px"
+    }
+  }
+]
