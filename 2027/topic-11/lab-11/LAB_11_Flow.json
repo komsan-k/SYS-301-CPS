@@ -1,0 +1,509 @@
+[
+  {
+    "id": "a113010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 11",
+    "disabled": false,
+    "info": "Simple TinyML — Motion classification on ESP32.\n\nEdit the phone address in Build batch request. Use phyphox Acceleration with g and enable Remote Access.\n\nCreate a writable CSV file with the header session,label,std_mag,rms_step,angle_deg,std_z and set its full path in Append labeled features.\n\nUse one of the nine session/label buttons for labeled capture. Start the motion before clicking the label. Click Stop labeled capture before repositioning.\n\nTrain with train_motion.py from the starter ZIP and upload MotionClassifier with the generated motion_model.h.\n\nSet the Mosquitto broker and both team topics. In live mode, compare Window evidence and ESP32 result by window_id.\n\nAfter clearing or restarting the phone experiment, click Reset phone cursor. Polling repeats every 0.5 seconds."
+  },
+  {
+    "id": "a113010000000002",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "Poll phyphox every 0.5 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "0.5",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 175,
+    "y": 95,
+    "wires": [
+      [
+        "a113010000000004"
+      ]
+    ],
+    "payload": "",
+    "payloadType": "date"
+  },
+  {
+    "id": "a113010000000003",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "Reset phone cursor",
+    "props": [
+      {
+        "p": "reset",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 165,
+    "y": 155,
+    "wires": [
+      [
+        "a113010000000004"
+      ]
+    ]
+  },
+  {
+    "id": "a113010000000004",
+    "type": "function",
+    "z": "a113010000000001",
+    "name": "Build batch request (edit phone)",
+    "func": "// Paste into the Node-RED Function named Build batch request.\nconst phone = \"http://192.0.2.1:8080\"; // Replace with the phyphox address.\n\nif (msg.reset === true) {\n    flow.set(\"motionGeneration\", (flow.get(\"motionGeneration\") || 0) + 1);\n    flow.set(\"motionCursor\", null);\n    return null;\n}\nmsg.motionGeneration = flow.get(\"motionGeneration\") || 0;\nconst cursor = flow.get(\"motionCursor\");\nif (cursor == null) {\n    // Start at the newest timestamp instead of retrieving old samples.\n    msg.url = phone.replace(/\\/$/, \"\") + \"/get?acc_time\";\n} else {\n    const time = encodeURIComponent(String(cursor));\n    const ref = encodeURIComponent(String(cursor) + \"|acc_time\");\n    msg.url = phone.replace(/\\/$/, \"\") + \"/get?acc_time=\" + time +\n        \"&accX=\" + ref + \"&accY=\" + ref + \"&accZ=\" + ref;\n}\nmsg.motionBootstrap = cursor == null;\nreturn msg;",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 115,
+    "wires": [
+      [
+        "a113010000000005"
+      ]
+    ]
+  },
+  {
+    "id": "a113010000000005",
+    "type": "http request",
+    "z": "a113010000000001",
+    "name": "Get phyphox batch",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 675,
+    "y": 115,
+    "wires": [
+      [
+        "a113010000000006"
+      ]
+    ]
+  },
+  {
+    "id": "a113010000000006",
+    "type": "function",
+    "z": "a113010000000001",
+    "name": "Motion windows and features",
+    "func": "// Paste into Motion windows and features. Configure three outputs.\nconst WINDOW_S = 2.0;\nconst MIN_SAMPLES = 20;\nconst MAX_GAP_S = 0.20;\nconst CLASSES = [\"stationary\", \"slow_tilt\", \"shake\"];\nconst generation = flow.get(\"motionGeneration\") || 0;\nif (msg.motionGeneration !== generation) return null;\n\nlet work = context.get(\"motionWindows\");\nif (!work || work.generation !== generation) {\n    work = { generation, session: null, captureKey: null, samples: [] };\n}\nconst response = msg.payload;\nif (msg.statusCode !== 200 || !response?.status || !response.buffer) {\n    return null;\n}\nconst session = response.status.session;\nif (typeof session === \"string\" && work.session !== null && session !== work.session) {\n    flow.set(\"motionGeneration\", generation + 1);\n    flow.set(\"motionCursor\", null);\n    return null;\n}\nif (typeof session === \"string\") work.session = session;\nif (response.status.measuring !== true) {\n    work.samples = [];\n    context.set(\"motionWindows\", work);\n    return null;\n}\n\nconst t = response.buffer.acc_time?.buffer;\nif (!Array.isArray(t) || t.length === 0) {\n    context.set(\"motionWindows\", work);\n    return null;\n}\nif (msg.motionBootstrap) {\n    const latest = t[t.length - 1];\n    if (flow.get(\"motionCursor\") == null && Number.isFinite(latest)) {\n        flow.set(\"motionCursor\", latest);\n    }\n    context.set(\"motionWindows\", work);\n    return null;\n}\nconst x = response.buffer.accX?.buffer;\nconst y = response.buffer.accY?.buffer;\nconst z = response.buffer.accZ?.buffer;\nif ([x, y, z].some(axis => !Array.isArray(axis) || axis.length !== t.length)) {\n    work.samples = [];\n    context.set(\"motionWindows\", work);\n    node.warn(\"Batch length mismatch: check the acc_time reference in all axis queries.\");\n    return null;\n}\n\nconst capture = flow.get(\"motionCapture\") || {};\nconst recording = typeof capture.session === \"string\" &&\n    /^[A-Za-z0-9_-]+$/.test(capture.session) && CLASSES.includes(capture.label);\nconst captureKey = recording ? capture.session + \"/\" + capture.label : \"live\";\nconst changed = work.captureKey !== captureKey;\nif (changed) {\n    work.captureKey = captureKey;\n    work.samples = [];\n}\n\nconst outgoing = [], rows = [], evidence = [];\nlet cursor = flow.get(\"motionCursor\");\nfor (let i = 0; i < t.length; i += 1) {\n    const time = t[i];\n    if (!Number.isFinite(time) || time <= cursor) continue;\n    const gap = time - cursor;\n    cursor = time;\n    if (changed) continue; // Discard a batch that may straddle a label change.\n    if (![x[i], y[i], z[i]].every(Number.isFinite)) {\n        work.samples = [];\n        continue;\n    }\n    if (gap > MAX_GAP_S) work.samples = [];\n    const p = { t: time, x: x[i], y: y[i], z: z[i] };\n    const w = work.samples;\n\n    if (w.length && time - w[0].t >= WINDOW_S) {\n        const f = features(w);\n        if (f) {\n            const windowId = (flow.get(\"motionWindowId\") || 0) + 1;\n            flow.set(\"motionWindowId\", windowId);\n            const numbers = f.map(value => value.toFixed(6));\n            const result = {\n                window_id: windowId,\n                samples: w.length,\n                start_s: w[0].t,\n                end_s: w[w.length - 1].t,\n                features: numbers.map(Number)\n            };\n            if (recording) {\n                rows.push({ payload: [capture.session, capture.label, ...numbers].join(\",\") });\n                result.session = capture.session;\n                result.label = capture.label;\n            } else {\n                outgoing.push({ payload: [windowId, ...numbers].join(\",\") });\n            }\n            evidence.push({ payload: result });\n        }\n        work.samples = [p];\n    } else {\n        w.push(p);\n    }\n}\nflow.set(\"motionCursor\", cursor);\ncontext.set(\"motionWindows\", work);\nreturn [\n    outgoing.length ? outgoing : null,\n    rows.length ? rows : null,\n    evidence.length ? evidence : null\n];\n\nfunction features(w) {\n    if (w.length < MIN_SAMPLES || w[w.length - 1].t - w[0].t < WINDOW_S - MAX_GAP_S) {\n        return null;\n    }\n    const n = w.length;\n    const magnitudes = w.map(p => Math.hypot(p.x, p.y, p.z));\n    const vertical = w.map(p => p.z);\n    let stepSquares = 0;\n    for (let i = 1; i < n; i += 1) {\n        const p = w[i], q = w[i - 1];\n        stepSquares += (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2;\n    }\n    const k = Math.max(1, Math.floor(n / 10));\n    const a = averageVector(w.slice(0, k));\n    const b = averageVector(w.slice(-k));\n    const product = Math.hypot(...a) * Math.hypot(...b);\n    if (product < 1e-6) return null;\n    const cosine = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / product;\n    const angle = Math.acos(Math.max(-1, Math.min(1, cosine))) * 180 / Math.PI;\n    return [std(magnitudes), Math.sqrt(stepSquares / (n - 1)), angle, std(vertical)];\n}\n\nfunction averageVector(points) {\n    return [\"x\", \"y\", \"z\"].map(axis =>\n        points.reduce((sum, p) => sum + p[axis], 0) / points.length\n    );\n}\n\nfunction std(values) {\n    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;\n    return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);\n}",
+    "outputs": 3,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 910,
+    "y": 115,
+    "wires": [
+      [
+        "a113010000000007"
+      ],
+      [
+        "a113010000000008"
+      ],
+      [
+        "a113010000000009"
+      ]
+    ]
+  },
+  {
+    "id": "a113010000000007",
+    "type": "mqtt out",
+    "z": "a113010000000001",
+    "name": "Publish live motion features",
+    "topic": "sys301/team01/motion/features",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "a113010000000014",
+    "x": 1210,
+    "y": 70,
+    "wires": []
+  },
+  {
+    "id": "a113010000000008",
+    "type": "file",
+    "z": "a113010000000001",
+    "name": "Append labeled features (edit path)",
+    "filename": "motion_features.csv",
+    "filenameType": "str",
+    "appendNewline": true,
+    "createDir": false,
+    "overwriteFile": "false",
+    "encoding": "utf8",
+    "x": 1235,
+    "y": 125,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a113010000000009",
+    "type": "debug",
+    "z": "a113010000000001",
+    "name": "Window evidence",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1195,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "a113010000000010",
+    "type": "mqtt in",
+    "z": "a113010000000001",
+    "name": "Receive ESP32 classification",
+    "topic": "sys301/team01/motion/result",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "a113010000000014",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 245,
+    "y": 710,
+    "wires": [
+      [
+        "a113010000000011"
+      ]
+    ]
+  },
+  {
+    "id": "a113010000000011",
+    "type": "debug",
+    "z": "a113010000000001",
+    "name": "ESP32 result",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 540,
+    "y": 710,
+    "wires": []
+  },
+  {
+    "id": "a113010000000012",
+    "type": "change",
+    "z": "a113010000000001",
+    "name": "Set capture mode",
+    "rules": [
+      {
+        "t": "set",
+        "p": "motionCapture",
+        "pt": "flow",
+        "to": "payload",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 805,
+    "y": 445,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a113010000000013",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "Stop labeled capture (live mode)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 245,
+    "y": 640,
+    "wires": [
+      [
+        "a113010000000012"
+      ]
+    ],
+    "payload": "{}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a113010000000020",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "train_a: stationary",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 225,
+    "y": 330,
+    "wires": [
+      [
+        "a113010000000012"
+      ]
+    ],
+    "payload": "{\"session\":\"train_a\",\"label\":\"stationary\"}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a113010000000021",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "train_a: slow_tilt",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 225,
+    "y": 395,
+    "wires": [
+      [
+        "a113010000000012"
+      ]
+    ],
+    "payload": "{\"session\":\"train_a\",\"label\":\"slow_tilt\"}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a113010000000022",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "train_a: shake",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 225,
+    "y": 460,
+    "wires": [
+      [
+        "a113010000000012"
+      ]
+    ],
+    "payload": "{\"session\":\"train_a\",\"label\":\"shake\"}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a113010000000023",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "train_b: stationary",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 430,
+    "y": 330,
+    "wires": [
+      [
+        "a113010000000012"
+      ]
+    ],
+    "payload": "{\"session\":\"train_b\",\"label\":\"stationary\"}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a113010000000024",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "train_b: slow_tilt",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 430,
+    "y": 395,
+    "wires": [
+      [
+        "a113010000000012"
+      ]
+    ],
+    "payload": "{\"session\":\"train_b\",\"label\":\"slow_tilt\"}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a113010000000025",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "train_b: shake",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 430,
+    "y": 460,
+    "wires": [
+      [
+        "a113010000000012"
+      ]
+    ],
+    "payload": "{\"session\":\"train_b\",\"label\":\"shake\"}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a113010000000026",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "test_c: stationary",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 635,
+    "y": 330,
+    "wires": [
+      [
+        "a113010000000012"
+      ]
+    ],
+    "payload": "{\"session\":\"test_c\",\"label\":\"stationary\"}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a113010000000027",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "test_c: slow_tilt",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 635,
+    "y": 395,
+    "wires": [
+      [
+        "a113010000000012"
+      ]
+    ],
+    "payload": "{\"session\":\"test_c\",\"label\":\"slow_tilt\"}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a113010000000028",
+    "type": "inject",
+    "z": "a113010000000001",
+    "name": "test_c: shake",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 635,
+    "y": 460,
+    "wires": [
+      [
+        "a113010000000012"
+      ]
+    ],
+    "payload": "{\"session\":\"test_c\",\"label\":\"shake\"}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a113010000000014",
+    "type": "mqtt-broker",
+    "name": "Lab 11 Mosquitto (edit settings)",
+    "broker": "192.0.2.2",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": ""
+  }
+]
