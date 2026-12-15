@@ -1,0 +1,952 @@
+[
+  {
+    "id": "a123010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 12",
+    "disabled": false,
+    "info": "Integrated CPS demonstration and verification.\n\nInstall @flowfuse/node-red-dashboard before import. Upload IntegratedCPS.ino with your Lab 11 motion_model.h.\n\nSet the broker and team topics. Edit the phone address under Build batch request.\n\nOpen /sys301-lab12/verify. The ESP32 starts in AUTO. Use Request MOTION or Request AUTO and wait for the reported mode.\n\nFor the optical test, enter calibrated values in Load optical model, deploy, click it, then enable the optical test in MOTION mode.\n\nAt fixed LED output, the forecast chart compares trend and persistence. A mode or LED change starts a new forecast run."
+  },
+  {
+    "id": "a123010000000002",
+    "type": "inject",
+    "z": "a123010000000001",
+    "name": "Poll phyphox every 0.5 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "0.5",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 175,
+    "y": 95,
+    "wires": [
+      [
+        "a123010000000004"
+      ]
+    ],
+    "payload": "",
+    "payloadType": "date"
+  },
+  {
+    "id": "a123010000000003",
+    "type": "inject",
+    "z": "a123010000000001",
+    "name": "Reset phone cursor",
+    "props": [
+      {
+        "p": "reset",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "x": 165,
+    "y": 155,
+    "wires": [
+      [
+        "a123010000000004"
+      ]
+    ]
+  },
+  {
+    "id": "a123010000000004",
+    "type": "function",
+    "z": "a123010000000001",
+    "name": "Build batch request (edit phone)",
+    "func": "// Paste into the Node-RED Function named Build batch request.\nconst phone = \"http://192.0.2.1:8080\"; // Replace with the phyphox address.\n\nif (msg.reset === true) {\n    flow.set(\"motionGeneration\", (flow.get(\"motionGeneration\") || 0) + 1);\n    flow.set(\"motionCursor\", null);\n    return null;\n}\nmsg.motionGeneration = flow.get(\"motionGeneration\") || 0;\nconst cursor = flow.get(\"motionCursor\");\nif (cursor == null) {\n    // Start at the newest timestamp instead of retrieving old samples.\n    msg.url = phone.replace(/\\/$/, \"\") + \"/get?acc_time\";\n} else {\n    const time = encodeURIComponent(String(cursor));\n    const ref = encodeURIComponent(String(cursor) + \"|acc_time\");\n    msg.url = phone.replace(/\\/$/, \"\") + \"/get?acc_time=\" + time +\n        \"&accX=\" + ref + \"&accY=\" + ref + \"&accZ=\" + ref;\n}\nmsg.motionBootstrap = cursor == null;\nreturn msg;",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 115,
+    "wires": [
+      [
+        "a123010000000005"
+      ]
+    ]
+  },
+  {
+    "id": "a123010000000005",
+    "type": "http request",
+    "z": "a123010000000001",
+    "name": "Get phyphox batch",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 675,
+    "y": 115,
+    "wires": [
+      [
+        "a123010000000006"
+      ]
+    ]
+  },
+  {
+    "id": "a123010000000006",
+    "type": "function",
+    "z": "a123010000000001",
+    "name": "Motion windows and features",
+    "func": "// Paste into Motion windows and features. Configure three outputs.\nconst WINDOW_S = 2.0;\nconst MIN_SAMPLES = 20;\nconst MAX_GAP_S = 0.20;\nconst CLASSES = [\"stationary\", \"slow_tilt\", \"shake\"];\nconst generation = flow.get(\"motionGeneration\") || 0;\nif (msg.motionGeneration !== generation) return null;\n\nlet work = context.get(\"motionWindows\");\nif (!work || work.generation !== generation) {\n    work = { generation, session: null, captureKey: null, samples: [] };\n}\nconst response = msg.payload;\nif (msg.statusCode !== 200 || !response?.status || !response.buffer) {\n    return null;\n}\nconst session = response.status.session;\nif (typeof session === \"string\" && work.session !== null && session !== work.session) {\n    flow.set(\"motionGeneration\", generation + 1);\n    flow.set(\"motionCursor\", null);\n    return null;\n}\nif (typeof session === \"string\") work.session = session;\nif (response.status.measuring !== true) {\n    work.samples = [];\n    context.set(\"motionWindows\", work);\n    return null;\n}\n\nconst t = response.buffer.acc_time?.buffer;\nif (!Array.isArray(t) || t.length === 0) {\n    context.set(\"motionWindows\", work);\n    return null;\n}\nif (msg.motionBootstrap) {\n    const latest = t[t.length - 1];\n    if (flow.get(\"motionCursor\") == null && Number.isFinite(latest)) {\n        flow.set(\"motionCursor\", latest);\n    }\n    context.set(\"motionWindows\", work);\n    return null;\n}\nconst x = response.buffer.accX?.buffer;\nconst y = response.buffer.accY?.buffer;\nconst z = response.buffer.accZ?.buffer;\nif ([x, y, z].some(axis => !Array.isArray(axis) || axis.length !== t.length)) {\n    work.samples = [];\n    context.set(\"motionWindows\", work);\n    node.warn(\"Batch length mismatch: check the acc_time reference in all axis queries.\");\n    return null;\n}\n\nconst capture = flow.get(\"motionCapture\") || {};\nconst recording = typeof capture.session === \"string\" &&\n    /^[A-Za-z0-9_-]+$/.test(capture.session) && CLASSES.includes(capture.label);\nconst captureKey = recording ? capture.session + \"/\" + capture.label : \"live\";\nconst changed = work.captureKey !== captureKey;\nif (changed) {\n    work.captureKey = captureKey;\n    work.samples = [];\n}\n\nconst outgoing = [], rows = [], evidence = [];\nlet cursor = flow.get(\"motionCursor\");\nfor (let i = 0; i < t.length; i += 1) {\n    const time = t[i];\n    if (!Number.isFinite(time) || time <= cursor) continue;\n    const gap = time - cursor;\n    cursor = time;\n    if (changed) continue; // Discard a batch that may straddle a label change.\n    if (![x[i], y[i], z[i]].every(Number.isFinite)) {\n        work.samples = [];\n        continue;\n    }\n    if (gap > MAX_GAP_S) work.samples = [];\n    const p = { t: time, x: x[i], y: y[i], z: z[i] };\n    const w = work.samples;\n\n    if (w.length && time - w[0].t >= WINDOW_S) {\n        const f = features(w);\n        if (f) {\n            const windowId = (flow.get(\"motionWindowId\") || 0) + 1;\n            flow.set(\"motionWindowId\", windowId);\n            const numbers = f.map(value => value.toFixed(6));\n            const result = {\n                window_id: windowId,\n                samples: w.length,\n                start_s: w[0].t,\n                end_s: w[w.length - 1].t,\n                features: numbers.map(Number)\n            };\n            if (recording) {\n                rows.push({ payload: [capture.session, capture.label, ...numbers].join(\",\") });\n                result.session = capture.session;\n                result.label = capture.label;\n            } else {\n                outgoing.push({ payload: [windowId, ...numbers].join(\",\") });\n            }\n            evidence.push({ payload: result });\n        }\n        work.samples = [p];\n    } else {\n        w.push(p);\n    }\n}\nflow.set(\"motionCursor\", cursor);\ncontext.set(\"motionWindows\", work);\nreturn [\n    outgoing.length ? outgoing : null,\n    rows.length ? rows : null,\n    evidence.length ? evidence : null\n];\n\nfunction features(w) {\n    if (w.length < MIN_SAMPLES || w[w.length - 1].t - w[0].t < WINDOW_S - MAX_GAP_S) {\n        return null;\n    }\n    const n = w.length;\n    const magnitudes = w.map(p => Math.hypot(p.x, p.y, p.z));\n    const vertical = w.map(p => p.z);\n    let stepSquares = 0;\n    for (let i = 1; i < n; i += 1) {\n        const p = w[i], q = w[i - 1];\n        stepSquares += (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2;\n    }\n    const k = Math.max(1, Math.floor(n / 10));\n    const a = averageVector(w.slice(0, k));\n    const b = averageVector(w.slice(-k));\n    const product = Math.hypot(...a) * Math.hypot(...b);\n    if (product < 1e-6) return null;\n    const cosine = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / product;\n    const angle = Math.acos(Math.max(-1, Math.min(1, cosine))) * 180 / Math.PI;\n    return [std(magnitudes), Math.sqrt(stepSquares / (n - 1)), angle, std(vertical)];\n}\n\nfunction averageVector(points) {\n    return [\"x\", \"y\", \"z\"].map(axis =>\n        points.reduce((sum, p) => sum + p[axis], 0) / points.length\n    );\n}\n\nfunction std(values) {\n    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;\n    return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);\n}",
+    "outputs": 3,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 910,
+    "y": 115,
+    "wires": [
+      [
+        "a123010000000007"
+      ],
+      [],
+      [
+        "a123010000000009"
+      ]
+    ]
+  },
+  {
+    "id": "a123010000000007",
+    "type": "mqtt out",
+    "z": "a123010000000001",
+    "name": "Publish live motion features",
+    "topic": "sys301/team01/motion/features",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "a123010000000014",
+    "x": 1210,
+    "y": 70,
+    "wires": []
+  },
+  {
+    "id": "a123010000000009",
+    "type": "debug",
+    "z": "a123010000000001",
+    "name": "Window evidence",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1195,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "a123010000000010",
+    "type": "mqtt in",
+    "z": "a123010000000001",
+    "name": "Receive ESP32 classification",
+    "topic": "sys301/team01/motion/result",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "a123010000000014",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 225,
+    "y": 240,
+    "wires": [
+      [
+        "a123010000000011"
+      ]
+    ]
+  },
+  {
+    "id": "a123010000000011",
+    "type": "debug",
+    "z": "a123010000000001",
+    "name": "ESP32 result",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 535,
+    "y": 240,
+    "wires": []
+  },
+  {
+    "id": "a123010000000014",
+    "type": "mqtt-broker",
+    "name": "Lab 12 Mosquitto (edit settings)",
+    "broker": "192.0.2.2",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": ""
+  },
+  {
+    "id": "a123010000000020",
+    "type": "inject",
+    "z": "a123010000000001",
+    "name": "Request AUTO",
+    "x": 150,
+    "y": 315,
+    "wires": [
+      [
+        "a123010000000022",
+        "a123010000000023"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "AUTO",
+    "payloadType": "str"
+  },
+  {
+    "id": "a123010000000021",
+    "type": "inject",
+    "z": "a123010000000001",
+    "name": "Request MOTION",
+    "x": 150,
+    "y": 375,
+    "wires": [
+      [
+        "a123010000000022",
+        "a123010000000023"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "MOTION",
+    "payloadType": "str"
+  },
+  {
+    "id": "a123010000000022",
+    "type": "mqtt out",
+    "z": "a123010000000001",
+    "name": "Publish requested mode",
+    "topic": "sys301/team01/mode/cmd",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "a123010000000014",
+    "x": 430,
+    "y": 305,
+    "wires": []
+  },
+  {
+    "id": "a123010000000023",
+    "type": "change",
+    "z": "a123010000000001",
+    "name": "Record requested mode",
+    "rules": [
+      {
+        "t": "set",
+        "p": "requestedMode",
+        "pt": "flow",
+        "to": "payload",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 430,
+    "y": 375,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a123010000000024",
+    "type": "mqtt in",
+    "z": "a123010000000001",
+    "name": "Receive integrated telemetry",
+    "topic": "sys301/team01/light/telemetry",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "a123010000000014",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 230,
+    "y": 480,
+    "wires": [
+      [
+        "a123010000000026",
+        "a123010000000041",
+        "a123010000000044"
+      ]
+    ]
+  },
+  {
+    "id": "a123010000000025",
+    "type": "inject",
+    "z": "a123010000000001",
+    "name": "Check telemetry freshness",
+    "x": 220,
+    "y": 535,
+    "wires": [
+      [
+        "a123010000000026"
+      ]
+    ],
+    "props": [
+      {
+        "p": "monitorTick",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "0.5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.2
+  },
+  {
+    "id": "a123010000000026",
+    "type": "function",
+    "z": "a123010000000001",
+    "name": "Update integrated twin",
+    "func": "// Outputs: mode text, physical state text, freshness text, optical comparator.\nconst now = Date.now();\nlet last = context.get(\"lastTelemetry\") || null;\nlet event = \"tick\";\nif (msg.monitorTick !== true) {\n    const p = msg.payload;\n    if (msg.retain === true || !p ||\n        ![\"AUTO\", \"MOTION\"].includes(p.mode) || ![\"ON\", \"OFF\"].includes(p.led) ||\n        !Number.isInteger(p.adc) || p.adc < 0 || p.adc > 4095 ||\n        !Number.isInteger(p.uptime_ms) || p.uptime_ms < 0) return null;\n    last = { data: p, atMs: now };\n    context.set(\"lastTelemetry\", last);\n    event = \"light\";\n}\nconst requested = flow.get(\"requestedMode\") || \"none\";\nconst age = last ? Math.max(0, now - last.atMs) : null;\nconst status = age === null ? \"unknown\" : (age >= 3000 ? \"stale\" : \"fresh\");\nconst atUtc = last ? new Date(last.atMs).toISOString() : null;\nconst opticalEnabled = flow.get(\"opticalTest\") === true &&\n    last !== null && last.data.mode === \"MOTION\";\n\nreturn [\n    { payload: \"Requested \" + requested + \" | Reported \" +\n        (last ? last.data.mode + \" (\" + status + \")\" : \"unknown\") },\n    { payload: last\n        ? \"LED \" + last.data.led + \" | Light \" + last.data.adc + \" ADC | \" +\n          \"Motion window \" + (last.data.motion_fresh ? \"fresh\" : \"not current\") +\n          \" | \" + status\n        : \"No reported LED state or light measurement yet\" },\n    { payload: last ? status + \" | \" + atUtc : \"Waiting for ESP32 telemetry\" },\n    {\n        opticalEnabled,\n        payload: {\n            event,\n            reported: { value: last?.data.led, atUtc, status },\n            light: { value: last?.data.adc, atUtc, status }\n        }\n    }\n];",
+    "outputs": 4,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 615,
+    "y": 480,
+    "wires": [
+      [
+        "a123010000000027"
+      ],
+      [
+        "a123010000000028"
+      ],
+      [
+        "a123010000000029"
+      ],
+      [
+        "a123010000000035"
+      ]
+    ]
+  },
+  {
+    "id": "a123010000000027",
+    "type": "ui-text",
+    "z": "a123010000000001",
+    "group": "a123010000000053",
+    "name": "Control mode",
+    "label": "Control mode",
+    "order": 1,
+    "width": "12",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 995,
+    "y": 425,
+    "wires": []
+  },
+  {
+    "id": "a123010000000028",
+    "type": "ui-text",
+    "z": "a123010000000001",
+    "group": "a123010000000053",
+    "name": "Physical light module",
+    "label": "Physical light module",
+    "order": 2,
+    "width": "12",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 1000,
+    "y": 475,
+    "wires": []
+  },
+  {
+    "id": "a123010000000029",
+    "type": "ui-text",
+    "z": "a123010000000001",
+    "group": "a123010000000053",
+    "name": "Telemetry freshness",
+    "label": "Telemetry freshness",
+    "order": 3,
+    "width": "12",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 1000,
+    "y": 525,
+    "wires": []
+  },
+  {
+    "id": "a123010000000030",
+    "type": "inject",
+    "z": "a123010000000001",
+    "name": "Load optical model (edit calibration)",
+    "x": 240,
+    "y": 615,
+    "wires": [
+      [
+        "a123010000000031"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "{\"off\":980,\"on\":1450,\"limit\":36,\"settleMs\":2000,\"minConsecutive\":3}",
+    "payloadType": "json"
+  },
+  {
+    "id": "a123010000000031",
+    "type": "change",
+    "z": "a123010000000001",
+    "name": "Store optical parameters",
+    "rules": [
+      {
+        "t": "set",
+        "p": "lightModel",
+        "pt": "flow",
+        "to": "payload",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 565,
+    "y": 615,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a123010000000032",
+    "type": "inject",
+    "z": "a123010000000001",
+    "name": "Enable optical test",
+    "x": 180,
+    "y": 680,
+    "wires": [
+      [
+        "a123010000000034"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "true",
+    "payloadType": "bool"
+  },
+  {
+    "id": "a123010000000033",
+    "type": "inject",
+    "z": "a123010000000001",
+    "name": "Disable optical test",
+    "x": 180,
+    "y": 735,
+    "wires": [
+      [
+        "a123010000000034"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "false",
+    "payloadType": "bool"
+  },
+  {
+    "id": "a123010000000034",
+    "type": "change",
+    "z": "a123010000000001",
+    "name": "Set optical test enabled",
+    "rules": [
+      {
+        "t": "set",
+        "p": "opticalTest",
+        "pt": "flow",
+        "to": "payload",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 500,
+    "y": 705,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a123010000000035",
+    "type": "function",
+    "z": "a123010000000001",
+    "name": "Compare modeled and measured light",
+    "func": "if (msg.opticalEnabled !== true) {\n    context.set(\"comparison\", null);\n    return [null, { payload: \"Optical test disabled or outside MOTION mode\" }, null];\n}\nconst model = flow.get(\"lightModel\");\nconst twin = msg.payload;\nif (!model || ![model.off, model.on, model.limit, model.settleMs].every(Number.isFinite) ||\n    model.limit < 0 || model.settleMs < 0 ||\n    !Number.isInteger(model.minConsecutive) || model.minConsecutive < 1) {\n    return [null, { payload: \"Load valid model settings\" }, null];\n}\nif (!twin) return null;\n\nconst modelKey = JSON.stringify(model);\nlet state = context.get(\"comparison\");\nif (!state || state.modelKey !== modelKey) {\n    state = { modelKey, gpio: null, sinceMs: null, count: 0 };\n}\n\nconst reported = twin.reported;\nif (!reported || reported.status !== \"fresh\" ||\n    (reported.value !== \"ON\" && reported.value !== \"OFF\")) {\n    state.gpio = null;\n    state.sinceMs = null;\n    state.count = 0;\n    return showStatus(\"Waiting for fresh GPIO state\");\n}\n\nconst changed = state.gpio !== reported.value;\nif (changed) {\n    state.gpio = reported.value;\n    state.sinceMs = Date.parse(reported.atUtc);\n    state.count = 0;\n}\n\nconst light = twin.light;\nif (!light || light.status !== \"fresh\") {\n    state.count = 0;\n    return showStatus(\"Waiting for fresh light telemetry\");\n}\n\nif (twin.event !== \"light\") {\n    return changed ? showStatus(\"Waiting for light to settle\") : null;\n}\n\nconst sampleMs = Date.parse(light.atUtc);\nif (!Number.isFinite(sampleMs) || !Number.isFinite(state.sinceMs) ||\n    !Number.isFinite(light.value)) return null;\nif (sampleMs - state.sinceMs < model.settleMs) {\n    state.count = 0;\n    return showStatus(\"Waiting for light to settle\");\n}\n\nconst predicted = state.gpio === \"ON\" ? model.on : model.off;\nconst measured = light.value;\nconst residual = measured - predicted;\nstate.count = Math.abs(residual) > model.limit ? state.count + 1 : 0;\nconst mismatch = state.count >= model.minConsecutive;\ncontext.set(\"comparison\", state);\n\nreturn [\n    [\n        { topic: \"Predicted\", payload: predicted, sample_ms: sampleMs },\n        { topic: \"Measured\", payload: measured, sample_ms: sampleMs }\n    ],\n    { payload: (mismatch ? \"Mismatch\" : \"Monitoring\") +\n        \" | residual: \" + residual.toFixed(1) +\n        \" ADC | consecutive above limit: \" + state.count },\n    {\n        payload: {\n            sampleUtc: light.atUtc,\n            gpio: state.gpio,\n            predicted,\n            measured,\n            residual,\n            absoluteError: Math.abs(residual),\n            consecutive: state.count,\n            mismatch\n        }\n    }\n];\n\nfunction showStatus(text) {\n    context.set(\"comparison\", state);\n    return [null, { payload: text }, null];\n}",
+    "outputs": 3,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1015,
+    "y": 590,
+    "wires": [
+      [
+        "a123010000000036"
+      ],
+      [
+        "a123010000000037"
+      ],
+      [
+        "a123010000000038"
+      ]
+    ]
+  },
+  {
+    "id": "a123010000000036",
+    "type": "ui-chart",
+    "z": "a123010000000001",
+    "group": "a123010000000053",
+    "name": "Optical model comparison",
+    "label": "Expected and measured light (ADC counts)",
+    "order": 5,
+    "width": "12",
+    "height": "5",
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "LDR receipt time",
+    "xAxisProperty": "sample_ms",
+    "xAxisPropertyType": "msg",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "{HH}:{mm}:{ss}",
+    "xmin": "",
+    "xmax": "",
+    "yAxisLabel": "ADC counts",
+    "yAxisProperty": "payload",
+    "yAxisPropertyType": "msg",
+    "ymin": "",
+    "ymax": "",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": "2",
+    "showLegend": true,
+    "removeOlder": "5",
+    "removeOlderUnit": "60",
+    "removeOlderPoints": "800",
+    "colors": [
+      "#1565c0",
+      "#e6931a",
+      "#c63e3e"
+    ],
+    "textColor": [
+      "#253042"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#d1d9e6"
+    ],
+    "gridColorDefault": true,
+    "className": "",
+    "interpolation": "linear",
+    "x": 1340,
+    "y": 555,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a123010000000037",
+    "type": "ui-text",
+    "z": "a123010000000001",
+    "group": "a123010000000053",
+    "name": "Optical test status",
+    "label": "Optical test status",
+    "order": 4,
+    "width": "12",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 1310,
+    "y": 610,
+    "wires": []
+  },
+  {
+    "id": "a123010000000038",
+    "type": "debug",
+    "z": "a123010000000001",
+    "name": "Optical residual trace",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1320,
+    "y": 665,
+    "wires": []
+  },
+  {
+    "id": "a123010000000040",
+    "type": "inject",
+    "z": "a123010000000001",
+    "name": "Reset forecast recording",
+    "x": 225,
+    "y": 880,
+    "wires": [
+      [
+        "a123010000000042"
+      ]
+    ],
+    "props": [
+      {
+        "p": "reset",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1
+  },
+  {
+    "id": "a123010000000041",
+    "type": "function",
+    "z": "a123010000000001",
+    "name": "Keep a fixed-output forecast segment",
+    "func": "// Feed one fixed-mode, fixed-LED segment to the Lab 10 predictor.\nconst p = msg.payload;\nif (msg.retain === true || !p || ![\"AUTO\", \"MOTION\"].includes(p.mode) ||\n    ![\"ON\", \"OFF\"].includes(p.led) || !Number.isInteger(p.adc) ||\n    p.adc < 0 || p.adc > 4095 || !Number.isInteger(p.uptime_ms) ||\n    p.uptime_ms < 0) return null;\n\nconst key = p.mode + \"/\" + p.led;\nconst previous = context.get(\"fixedOutput\");\ncontext.set(\"fixedOutput\", key);\nif (previous && previous !== key) {\n    return [[{ reset: true }, msg]];\n}\nreturn msg;",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 580,
+    "y": 810,
+    "wires": [
+      [
+        "a123010000000042"
+      ]
+    ]
+  },
+  {
+    "id": "a123010000000042",
+    "type": "function",
+    "z": "a123010000000001",
+    "name": "One-second forecast and scores",
+    "func": "const HORIZON_MS = 1000;\nconst TOLERANCE_MS = 250;\nconst WINDOW_SIZE = 4;\n\nfunction emptyRun() {\n    return {\n        originMs: null, samples: [], pending: null,\n        scored: 0, discarded: 0, trendSum: 0, persistenceSum: 0\n    };\n}\n\nif (msg.reset === true) {\n    context.set(\"lightForecastRun\", emptyRun());\n    return [{ payload: [] }, { payload: { event: \"reset\" } }];\n}\n\nconst data = msg.payload;\nif (msg.retain === true || !data ||\n    !Number.isInteger(data.adc) || data.adc < 0 || data.adc > 4095 ||\n    !Number.isInteger(data.uptime_ms) || data.uptime_ms < 0) return null;\n\nconst current = { t: data.uptime_ms, y: data.adc };\nlet run = context.get(\"lightForecastRun\") || emptyRun();\nconst last = run.samples[run.samples.length - 1];\nif (last && current.t === last.t) return null;\n\nlet scores = null;\nlet chart = null;\nlet notice = null;\n\nif (last && current.t < last.t) {\n    run = emptyRun();\n    chart = { payload: [] };\n    notice = \"device clock restarted or packet arrived out of order\";\n} else if (last && Math.abs(current.t - last.t - HORIZON_MS) > TOLERANCE_MS) {\n    if (run.pending) run.discarded += 1;\n    run.samples = [];\n    run.pending = null;\n    notice = \"gap outside tolerance; rebuilding trend window\";\n}\n\nif (run.originMs === null) run.originMs = current.t;\n\nif (run.pending) {\n    const issued = run.pending;\n    const trendError = Math.abs(current.y - issued.trend);\n    const persistenceError = Math.abs(current.y - issued.persistence);\n    const elapsed = (current.t - run.originMs) / 1000;\n\n    run.scored += 1;\n    run.trendSum += trendError;\n    run.persistenceSum += persistenceError;\n    chart = [\n        { topic: \"Measured\", elapsed_s: elapsed, payload: current.y },\n        { topic: \"Trend forecast\", elapsed_s: elapsed, payload: issued.trend },\n        { topic: \"Persistence forecast\", elapsed_s: elapsed, payload: issued.persistence }\n    ];\n    scores = {\n        event: \"scored\",\n        issueUptimeMs: issued.issueMs,\n        targetUptimeMs: issued.issueMs + HORIZON_MS,\n        observedUptimeMs: current.t,\n        alignmentErrorMs: current.t - (issued.issueMs + HORIZON_MS),\n        elapsed_s: elapsed,\n        actual: current.y,\n        trend: issued.trend,\n        persistence: issued.persistence,\n        trendAbsoluteError: trendError,\n        persistenceAbsoluteError: persistenceError,\n        scoredCount: run.scored,\n        discardedForecasts: run.discarded,\n        trendMAE: run.trendSum / run.scored,\n        persistenceMAE: run.persistenceSum / run.scored\n    };\n}\n\nrun.samples.push(current);\nif (run.samples.length > WINDOW_SIZE) run.samples.shift();\n\nif (run.samples.length === WINDOW_SIZE) {\n    const points = run.samples.map(sample => ({\n        x: (sample.t - current.t) / 1000,\n        y: sample.y\n    }));\n    const meanX = points.reduce((sum, p) => sum + p.x, 0) / points.length;\n    const meanY = points.reduce((sum, p) => sum + p.y, 0) / points.length;\n    let covariance = 0;\n    let variance = 0;\n    for (const p of points) {\n        covariance += (p.x - meanX) * (p.y - meanY);\n        variance += (p.x - meanX) ** 2;\n    }\n    const slope = covariance / variance;\n    const estimate = current.y + slope * HORIZON_MS / 1000;\n    run.pending = {\n        issueMs: current.t,\n        trend: Math.max(0, Math.min(4095, estimate)),\n        persistence: current.y\n    };\n} else {\n    run.pending = null;\n}\n\ncontext.set(\"lightForecastRun\", run);\n\nconst diagnostic = scores || {\n    event: notice ? \"new segment\" : \"warm-up\",\n    reason: notice || \"waiting for the first forecast match\",\n    samplesInWindow: run.samples.length,\n    pendingTargetUptimeMs: run.pending ? run.pending.issueMs + HORIZON_MS : null,\n    discardedForecasts: run.discarded\n};\nreturn [chart, { payload: diagnostic }];",
+    "outputs": 2,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 920,
+    "y": 810,
+    "wires": [
+      [
+        "a123010000000043"
+      ],
+      [
+        "a123010000000045"
+      ]
+    ]
+  },
+  {
+    "id": "a123010000000043",
+    "type": "ui-chart",
+    "z": "a123010000000001",
+    "group": "a123010000000053",
+    "name": "Aligned light forecasts",
+    "label": "Measured light and one-second forecasts",
+    "order": 6,
+    "width": "12",
+    "height": "6",
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "Elapsed recording time (s)",
+    "xAxisProperty": "elapsed_s",
+    "xAxisPropertyType": "msg",
+    "xAxisType": "linear",
+    "xAxisFormat": "",
+    "xAxisFormatType": "{HH}:{mm}:{ss}",
+    "xmin": "0",
+    "xmax": "",
+    "yAxisLabel": "Light (ADC counts)",
+    "yAxisProperty": "payload",
+    "yAxisPropertyType": "msg",
+    "ymin": "",
+    "ymax": "",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": "2",
+    "showLegend": true,
+    "removeOlder": "0",
+    "removeOlderUnit": "60",
+    "removeOlderPoints": "900",
+    "colors": [
+      "#1565c0",
+      "#db6c23",
+      "#4a8e59"
+    ],
+    "textColor": [
+      "#253042"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#d1d9e6"
+    ],
+    "gridColorDefault": true,
+    "className": "",
+    "interpolation": "linear",
+    "x": 1250,
+    "y": 780,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a123010000000044",
+    "type": "debug",
+    "z": "a123010000000001",
+    "name": "Raw ESP32 telemetry",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 555,
+    "y": 550,
+    "wires": []
+  },
+  {
+    "id": "a123010000000045",
+    "type": "debug",
+    "z": "a123010000000001",
+    "name": "Forecast errors and MAE",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1250,
+    "y": 850,
+    "wires": []
+  },
+  {
+    "id": "a123010000000051",
+    "type": "ui-base",
+    "name": "SYS-301 Lab 12 Dashboard",
+    "path": "/sys301-lab12",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-control",
+      "ui-notification"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "titleBarStyle": "default",
+    "showReconnectNotification": false,
+    "notificationDisplayTime": "1",
+    "showDisconnectNotification": true,
+    "allowInstall": true
+  },
+  {
+    "id": "a123010000000052",
+    "type": "ui-page",
+    "name": "Lab 12 Verification",
+    "ui": "a123010000000051",
+    "path": "/verify",
+    "icon": "timeline",
+    "layout": "grid",
+    "theme": "a123010000000054",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 1,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "a123010000000053",
+    "type": "ui-group",
+    "name": "Integrated lighting CPS",
+    "page": "a123010000000052",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "a123010000000054",
+    "type": "ui-theme",
+    "name": "Lab 12 Theme",
+    "colors": {
+      "surface": "#ffffff",
+      "primary": "#1565c0",
+      "bgPage": "#f3f6fb",
+      "groupBg": "#ffffff",
+      "groupOutline": "#d1d9e6"
+    },
+    "sizes": {
+      "density": "default",
+      "pagePadding": "12px",
+      "groupGap": "12px",
+      "groupBorderRadius": "4px",
+      "widgetGap": "12px"
+    }
+  }
+]
