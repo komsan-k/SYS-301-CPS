@@ -1,0 +1,211 @@
+[
+  {
+    "id": "a033010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 03",
+    "disabled": false,
+    "info": "Missing Data and Timeouts. After deploying, open Debug and click Resume sensor. Pause the sensor after several readings. The flow emits stale three seconds after the last accepted reading. Resume to restore online on the next reading."
+  },
+  {
+    "id": "a033010000000002",
+    "type": "inject",
+    "z": "a033010000000001",
+    "name": "Light every 1 s",
+    "props": [
+      {
+        "p": "payload"
+      },
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "1",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "35",
+    "payloadType": "num",
+    "x": 150,
+    "y": 240,
+    "wires": [
+      [
+        "a033010000000006"
+      ]
+    ],
+    "topic": "sys301/light"
+  },
+  {
+    "id": "a033010000000003",
+    "type": "inject",
+    "z": "a033010000000001",
+    "name": "Pause sensor",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "false",
+    "payloadType": "bool",
+    "x": 150,
+    "y": 80,
+    "wires": [
+      [
+        "a033010000000005"
+      ]
+    ]
+  },
+  {
+    "id": "a033010000000004",
+    "type": "inject",
+    "z": "a033010000000001",
+    "name": "Resume sensor",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "true",
+    "payloadType": "bool",
+    "x": 150,
+    "y": 130,
+    "wires": [
+      [
+        "a033010000000005"
+      ]
+    ]
+  },
+  {
+    "id": "a033010000000005",
+    "type": "change",
+    "z": "a033010000000001",
+    "name": "Set sensor enabled",
+    "rules": [
+      {
+        "t": "set",
+        "p": "lightEnabled",
+        "pt": "flow",
+        "to": "payload",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 390,
+    "y": 105,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a033010000000006",
+    "type": "switch",
+    "z": "a033010000000001",
+    "name": "Allow enabled sensor",
+    "property": "lightEnabled",
+    "propertyType": "flow",
+    "rules": [
+      {
+        "t": "true"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 1,
+    "x": 390,
+    "y": 240,
+    "wires": [
+      [
+        "a033010000000007",
+        "a033010000000008"
+      ]
+    ]
+  },
+  {
+    "id": "a033010000000007",
+    "type": "change",
+    "z": "a033010000000001",
+    "name": "Report online",
+    "rules": [
+      {
+        "t": "set",
+        "p": "light",
+        "pt": "msg",
+        "to": "payload",
+        "tot": "msg"
+      },
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "online",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 640,
+    "y": 200,
+    "wires": [
+      [
+        "a033010000000009"
+      ]
+    ]
+  },
+  {
+    "id": "a033010000000008",
+    "type": "trigger",
+    "z": "a033010000000001",
+    "name": "Detect stale",
+    "op1": "",
+    "op2": "stale",
+    "op1type": "nul",
+    "op2type": "str",
+    "duration": "3",
+    "extend": true,
+    "overrideDelay": false,
+    "units": "s",
+    "reset": "",
+    "bytopic": "all",
+    "topic": "topic",
+    "outputs": 1,
+    "x": 640,
+    "y": 285,
+    "wires": [
+      [
+        "a033010000000009"
+      ]
+    ]
+  },
+  {
+    "id": "a033010000000009",
+    "type": "debug",
+    "z": "a033010000000001",
+    "name": "Sensor status",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 865,
+    "y": 240,
+    "wires": []
+  }
+]
