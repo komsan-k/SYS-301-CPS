@@ -1,0 +1,805 @@
+[
+  {
+    "id": "a063010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 06",
+    "disabled": false,
+    "info": "Dashboard and Time-Series Logging. Install @flowfuse/node-red-dashboard before importing.\n\nThis standalone flow includes Lab 5 controls. Keep only one deployed control flow per LED.\n\nSet the broker address and credentials, team topics, and phone HTTP Request URL.\n\nCreate a new writable CSV with this header on its own line: utc,event,value,unit,experiment_s\n\nSet the CSV path in Append lab CSV before deploying.\n\nPhone polling starts in manual mode. Test a request and then change Repeat to 0.5 seconds.\n\nOpen /dashboard/lab06 for the chart and statuses."
+  },
+  {
+    "id": "a063010000000003",
+    "type": "inject",
+    "z": "a063010000000001",
+    "name": "Manual ON",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "ON",
+    "payloadType": "str",
+    "x": 155,
+    "y": 70,
+    "wires": [
+      [
+        "a063010000000005",
+        "a063010000000006",
+        "a063010000000034"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000004",
+    "type": "inject",
+    "z": "a063010000000001",
+    "name": "Manual OFF",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "OFF",
+    "payloadType": "str",
+    "x": 155,
+    "y": 120,
+    "wires": [
+      [
+        "a063010000000005",
+        "a063010000000006",
+        "a063010000000034"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000005",
+    "type": "mqtt out",
+    "z": "a063010000000001",
+    "name": "Publish LED command",
+    "topic": "sys301/team01/led/cmd",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "a063010000000002",
+    "x": 1060,
+    "y": 90,
+    "wires": []
+  },
+  {
+    "id": "a063010000000006",
+    "type": "debug",
+    "z": "a063010000000001",
+    "name": "Commands sent",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1050,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "a063010000000007",
+    "type": "mqtt in",
+    "z": "a063010000000001",
+    "name": "Subscribe to LED state",
+    "topic": "sys301/team01/led/state",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "a063010000000002",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 180,
+    "y": 720,
+    "wires": [
+      [
+        "a063010000000008",
+        "a063010000000025",
+        "a063010000000035"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000008",
+    "type": "debug",
+    "z": "a063010000000001",
+    "name": "ESP32 reported state",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 440,
+    "y": 680,
+    "wires": []
+  },
+  {
+    "id": "a063010000000009",
+    "type": "inject",
+    "z": "a063010000000001",
+    "name": "Simulated motion",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "{\"magnitude_mps2\":12.0}",
+    "payloadType": "json",
+    "x": 400,
+    "y": 250,
+    "wires": [
+      [
+        "a063010000000010"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000010",
+    "type": "function",
+    "z": "a063010000000001",
+    "name": "Detect motion",
+    "func": "const magnitude = msg.payload?.magnitude_mps2;\nconst threshold = 1.5; // m/s² away from stationary magnitude\n\nif (!Number.isFinite(magnitude) || Math.abs(magnitude - 9.81) <= threshold) {\n    return null;\n}\n\nreturn msg;",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 630,
+    "y": 310,
+    "wires": [
+      [
+        "a063010000000011",
+        "a063010000000012"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000011",
+    "type": "change",
+    "z": "a063010000000001",
+    "name": "Motion ON",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "ON",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 815,
+    "y": 265,
+    "wires": [
+      [
+        "a063010000000005",
+        "a063010000000006",
+        "a063010000000034"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000012",
+    "type": "trigger",
+    "z": "a063010000000001",
+    "name": "Quiet timeout: OFF",
+    "op1": "",
+    "op2": "OFF",
+    "op1type": "nul",
+    "op2type": "str",
+    "duration": "3",
+    "extend": true,
+    "overrideDelay": false,
+    "units": "s",
+    "reset": "",
+    "bytopic": "all",
+    "topic": "topic",
+    "outputs": 1,
+    "x": 835,
+    "y": 350,
+    "wires": [
+      [
+        "a063010000000005",
+        "a063010000000006",
+        "a063010000000034"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000013",
+    "type": "inject",
+    "z": "a063010000000001",
+    "name": "Poll phyphox",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "",
+    "payloadType": "date",
+    "x": 135,
+    "y": 425,
+    "wires": [
+      [
+        "a063010000000014"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000014",
+    "type": "http request",
+    "z": "a063010000000001",
+    "name": "Get phyphox data (edit URL)",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "http://192.0.2.1:8080/get?acc_time&accX&accY&accZ",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 380,
+    "y": 425,
+    "wires": [
+      [
+        "a063010000000015"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000015",
+    "type": "function",
+    "z": "a063010000000001",
+    "name": "Read acceleration",
+    "func": "const response = msg.payload;\n\nif (msg.statusCode !== 200) {\n    node.warn(\"phyphox HTTP status: \" + msg.statusCode);\n    return null;\n}\n\nif (!response || !response.status || response.status.measuring !== true) {\n    return null;\n}\n\nconst buffers = response.buffer || {};\nconst t_s = latestValue(buffers.acc_time);\nconst ax_mps2 = latestValue(buffers.accX);\nconst ay_mps2 = latestValue(buffers.accY);\nconst az_mps2 = latestValue(buffers.accZ);\n\nif (![t_s, ax_mps2, ay_mps2, az_mps2].every(Number.isFinite)) {\n    node.warn(\"No complete numeric acceleration snapshot\");\n    return null;\n}\n\nmsg.topic = \"sys301/phyphox/acceleration\";\nmsg.payload = {\n    t_s,\n    ax_mps2,\n    ay_mps2,\n    az_mps2,\n    magnitude_mps2: Math.hypot(ax_mps2, ay_mps2, az_mps2)\n};\nreturn msg;\n\nfunction latestValue(container) {\n    if (!container || !Array.isArray(container.buffer)) {\n        return undefined;\n    }\n    return container.buffer[container.buffer.length - 1];\n}",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 615,
+    "y": 425,
+    "wires": [
+      [
+        "a063010000000010",
+        "a063010000000016",
+        "a063010000000028",
+        "a063010000000029",
+        "a063010000000030",
+        "a063010000000033"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000016",
+    "type": "debug",
+    "z": "a063010000000001",
+    "name": "Acceleration snapshot",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 840,
+    "y": 405,
+    "wires": []
+  },
+  {
+    "id": "a063010000000002",
+    "type": "mqtt-broker",
+    "name": "Lab Mosquitto (edit settings)",
+    "broker": "192.0.2.2",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": ""
+  },
+  {
+    "id": "a063010000000020",
+    "type": "ui-base",
+    "name": "SYS-301 Dashboard",
+    "path": "/dashboard",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-control",
+      "ui-notification"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "titleBarStyle": "default",
+    "showReconnectNotification": false,
+    "notificationDisplayTime": "1",
+    "showDisconnectNotification": true,
+    "allowInstall": true
+  },
+  {
+    "id": "a063010000000021",
+    "type": "ui-page",
+    "name": "Lab 06",
+    "ui": "a063010000000020",
+    "path": "/lab06",
+    "icon": "timeline",
+    "layout": "grid",
+    "theme": "a063010000000023",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 1,
+    "className": "",
+    "visible": true,
+    "disabled": false
+  },
+  {
+    "id": "a063010000000022",
+    "type": "ui-group",
+    "name": "CPS Monitor",
+    "page": "a063010000000021",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "a063010000000023",
+    "type": "ui-theme",
+    "name": "SYS-301 Theme",
+    "colors": {
+      "surface": "#ffffff",
+      "primary": "#1565c0",
+      "bgPage": "#f3f6fb",
+      "groupBg": "#ffffff",
+      "groupOutline": "#d1d9e6"
+    },
+    "sizes": {
+      "density": "default",
+      "pagePadding": "12px",
+      "groupGap": "12px",
+      "groupBorderRadius": "4px",
+      "widgetGap": "12px"
+    }
+  },
+  {
+    "id": "a063010000000024",
+    "type": "ui-chart",
+    "z": "a063010000000001",
+    "group": "a063010000000022",
+    "name": "Acceleration magnitude",
+    "label": "Acceleration magnitude (m/s²)",
+    "order": 1,
+    "width": "12",
+    "height": "5",
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "Receipt time",
+    "xAxisProperty": "",
+    "xAxisPropertyType": "timestamp",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "{HH}:{mm}:{ss}",
+    "xmin": "",
+    "xmax": "",
+    "yAxisLabel": "m/s²",
+    "yAxisProperty": "payload",
+    "yAxisPropertyType": "msg",
+    "ymin": "",
+    "ymax": "",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": "2",
+    "showLegend": false,
+    "removeOlder": "1",
+    "removeOlderUnit": "60",
+    "removeOlderPoints": "240",
+    "colors": [
+      "#1565c0"
+    ],
+    "textColor": [
+      "#253042"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#d1d9e6"
+    ],
+    "gridColorDefault": true,
+    "className": "",
+    "interpolation": "linear",
+    "x": 1130,
+    "y": 460,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a063010000000025",
+    "type": "ui-text",
+    "z": "a063010000000001",
+    "group": "a063010000000022",
+    "name": "Reported LED state",
+    "label": "Reported LED state",
+    "order": 2,
+    "width": "4",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 715,
+    "y": 720,
+    "wires": []
+  },
+  {
+    "id": "a063010000000026",
+    "type": "ui-text",
+    "z": "a063010000000001",
+    "group": "a063010000000022",
+    "name": "Phone data",
+    "label": "Phone data",
+    "order": 3,
+    "width": "4",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 1135,
+    "y": 545,
+    "wires": []
+  },
+  {
+    "id": "a063010000000027",
+    "type": "ui-text",
+    "z": "a063010000000001",
+    "group": "a063010000000022",
+    "name": "MQTT connection",
+    "label": "MQTT connection",
+    "order": 4,
+    "width": "4",
+    "height": "1",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "",
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 715,
+    "y": 810,
+    "wires": []
+  },
+  {
+    "id": "a063010000000028",
+    "type": "change",
+    "z": "a063010000000001",
+    "name": "Select magnitude",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "payload.magnitude_mps2",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 840,
+    "y": 460,
+    "wires": [
+      [
+        "a063010000000024"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000029",
+    "type": "change",
+    "z": "a063010000000001",
+    "name": "Phone online",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "online",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 830,
+    "y": 510,
+    "wires": [
+      [
+        "a063010000000026"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000030",
+    "type": "trigger",
+    "z": "a063010000000001",
+    "name": "Phone stale after 3 s",
+    "op1": "",
+    "op2": "stale",
+    "op1type": "nul",
+    "op2type": "str",
+    "duration": "3",
+    "extend": true,
+    "overrideDelay": false,
+    "units": "s",
+    "reset": "",
+    "bytopic": "all",
+    "topic": "topic",
+    "outputs": 1,
+    "x": 835,
+    "y": 565,
+    "wires": [
+      [
+        "a063010000000026"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000031",
+    "type": "status",
+    "z": "a063010000000001",
+    "name": "Monitor MQTT In",
+    "scope": [
+      "a063010000000007"
+    ],
+    "x": 170,
+    "y": 810,
+    "wires": [
+      [
+        "a063010000000032"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000032",
+    "type": "change",
+    "z": "a063010000000001",
+    "name": "Read broker status",
+    "rules": [
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "status.text",
+        "tot": "msg"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 430,
+    "y": 810,
+    "wires": [
+      [
+        "a063010000000027"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000033",
+    "type": "change",
+    "z": "a063010000000001",
+    "name": "Log sample",
+    "rules": [
+      {
+        "t": "set",
+        "p": "event",
+        "pt": "msg",
+        "to": "sample",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 810,
+    "y": 620,
+    "wires": [
+      [
+        "a063010000000036"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000034",
+    "type": "change",
+    "z": "a063010000000001",
+    "name": "Log command",
+    "rules": [
+      {
+        "t": "set",
+        "p": "event",
+        "pt": "msg",
+        "to": "command",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 1065,
+    "y": 200,
+    "wires": [
+      [
+        "a063010000000036"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000035",
+    "type": "change",
+    "z": "a063010000000001",
+    "name": "Log state report",
+    "rules": [
+      {
+        "t": "set",
+        "p": "event",
+        "pt": "msg",
+        "to": "state",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 435,
+    "y": 755,
+    "wires": [
+      [
+        "a063010000000036"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000036",
+    "type": "function",
+    "z": "a063010000000001",
+    "name": "Format CSV row",
+    "func": "let value;\nlet unit = \"\";\nlet experimentTime = \"\";\n\nif (msg.event === \"sample\") {\n    const snapshot = msg.payload;\n    if (!snapshot ||\n        !Number.isFinite(snapshot.magnitude_mps2) ||\n        !Number.isFinite(snapshot.t_s)) {\n        return null;\n    }\n    value = snapshot.magnitude_mps2;\n    unit = \"m/s2\";\n    experimentTime = snapshot.t_s;\n} else if (msg.event === \"command\" || msg.event === \"state\") {\n    if (msg.payload !== \"ON\" && msg.payload !== \"OFF\") {\n        return null;\n    }\n    value = msg.payload;\n} else {\n    return null;\n}\n\nconst utc = new Date().toISOString();\nmsg.payload = [utc, msg.event, value, unit, experimentTime].join(\",\");\nreturn msg;",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1125,
+    "y": 660,
+    "wires": [
+      [
+        "a063010000000037"
+      ]
+    ]
+  },
+  {
+    "id": "a063010000000037",
+    "type": "file",
+    "z": "a063010000000001",
+    "name": "Append lab CSV (edit path)",
+    "filename": "SYS301_Lab06_log.csv",
+    "filenameType": "str",
+    "appendNewline": true,
+    "createDir": false,
+    "overwriteFile": "false",
+    "encoding": "utf8",
+    "x": 1380,
+    "y": 660,
+    "wires": [
+      []
+    ]
+  }
+]
