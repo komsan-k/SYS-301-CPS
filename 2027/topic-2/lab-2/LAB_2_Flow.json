@@ -1,0 +1,250 @@
+[
+  {
+    "id": "a023010000000001",
+    "type": "tab",
+    "label": "SYS-301 Lab 02",
+    "disabled": false,
+    "info": "Sensor-Based Decisions. Inputs below 40 produce ON. Inputs at or above 40 produce OFF. Inspect the original numeric reading and the command in Debug."
+  },
+  {
+    "id": "a023010000000025",
+    "type": "inject",
+    "z": "a023010000000001",
+    "name": "Light 25",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "25",
+    "payloadType": "num",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "a023010000000002"
+      ]
+    ]
+  },
+  {
+    "id": "a023010000000039",
+    "type": "inject",
+    "z": "a023010000000001",
+    "name": "Light 39",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "39",
+    "payloadType": "num",
+    "x": 130,
+    "y": 135,
+    "wires": [
+      [
+        "a023010000000002"
+      ]
+    ]
+  },
+  {
+    "id": "a023010000000040",
+    "type": "inject",
+    "z": "a023010000000001",
+    "name": "Light 40",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "40",
+    "payloadType": "num",
+    "x": 130,
+    "y": 190,
+    "wires": [
+      [
+        "a023010000000002"
+      ]
+    ]
+  },
+  {
+    "id": "a023010000000065",
+    "type": "inject",
+    "z": "a023010000000001",
+    "name": "Light 65",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "payload": "65",
+    "payloadType": "num",
+    "x": 130,
+    "y": 245,
+    "wires": [
+      [
+        "a023010000000002"
+      ]
+    ]
+  },
+  {
+    "id": "a023010000000002",
+    "type": "change",
+    "z": "a023010000000001",
+    "name": "Label light reading",
+    "rules": [
+      {
+        "t": "set",
+        "p": "topic",
+        "pt": "msg",
+        "to": "sys301/light",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 320,
+    "y": 165,
+    "wires": [
+      [
+        "a023010000000003"
+      ]
+    ]
+  },
+  {
+    "id": "a023010000000003",
+    "type": "switch",
+    "z": "a023010000000001",
+    "name": "Light threshold",
+    "property": "payload",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "lt",
+        "v": "40",
+        "vt": "num"
+      },
+      {
+        "t": "gte",
+        "v": "40",
+        "vt": "num"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 2,
+    "x": 520,
+    "y": 165,
+    "wires": [
+      [
+        "a023010000000004"
+      ],
+      [
+        "a023010000000005"
+      ]
+    ]
+  },
+  {
+    "id": "a023010000000004",
+    "type": "change",
+    "z": "a023010000000001",
+    "name": "Command ON",
+    "rules": [
+      {
+        "t": "set",
+        "p": "light",
+        "pt": "msg",
+        "to": "payload",
+        "tot": "msg"
+      },
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "ON",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 715,
+    "y": 120,
+    "wires": [
+      [
+        "a023010000000006"
+      ]
+    ]
+  },
+  {
+    "id": "a023010000000005",
+    "type": "change",
+    "z": "a023010000000001",
+    "name": "Command OFF",
+    "rules": [
+      {
+        "t": "set",
+        "p": "light",
+        "pt": "msg",
+        "to": "payload",
+        "tot": "msg"
+      },
+      {
+        "t": "set",
+        "p": "payload",
+        "pt": "msg",
+        "to": "OFF",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 715,
+    "y": 205,
+    "wires": [
+      [
+        "a023010000000006"
+      ]
+    ]
+  },
+  {
+    "id": "a023010000000006",
+    "type": "debug",
+    "z": "a023010000000001",
+    "name": "Decision result",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 920,
+    "y": 165,
+    "wires": []
+  }
+]
